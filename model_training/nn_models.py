@@ -92,6 +92,27 @@ class Prep:
         return np.hstack([Z, m[:, self.nan_cols]]).astype(np.float32)
 
 
+def prep_to_arrays(prep: "Prep") -> dict:
+    """Prep -> các mảng numpy thuần (để lưu không cần pickle). Dựng lại bằng prep_from_arrays cho kết quả giống hệt."""
+    qt = prep.qt
+    return {"med": np.asarray(prep.med, np.float64), "nan_cols": np.asarray(prep.nan_cols, np.int64),
+            "quantiles": np.asarray(qt.quantiles_, np.float64), "references": np.asarray(qt.references_, np.float64),
+            "n_quantiles": np.array([int(qt.n_quantiles_)], np.int64), "subsample": np.array([int(qt.subsample)], np.int64),
+            "n_features": np.array([int(qt.n_features_in_)], np.int64)}
+
+
+def prep_from_arrays(a: dict) -> "Prep":
+    from sklearn.preprocessing import QuantileTransformer
+    p = Prep()
+    p.med, p.nan_cols = np.asarray(a["med"], np.float64), np.asarray(a["nan_cols"], np.int64)
+    qt = QuantileTransformer(n_quantiles=int(a["n_quantiles"][0]), output_distribution="normal",
+                             subsample=int(a["subsample"][0]), random_state=0)
+    qt.n_quantiles_, qt.n_features_in_ = int(a["n_quantiles"][0]), int(a["n_features"][0])
+    qt.quantiles_, qt.references_ = np.asarray(a["quantiles"], np.float64), np.asarray(a["references"], np.float64)
+    p.qt = qt
+    return p
+
+
 def _torch():
     import torch
     from torch import nn

@@ -170,7 +170,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) FILTER (WHERE (payload->'decision'->>'good')::boolean) AS \"Tín hiệu H1 (24h)\" FROM signal_events WHERE source='strategy_h1' AND event_time_ms >= (extract(epoch FROM now()) * 1000 - 86400000)",
+          "rawSql": "SELECT count(*) FILTER (WHERE (payload->'decision'->>'good')::boolean) AS \"Tín hiệu H1 (24h)\" FROM signal_events WHERE source='strategy_h1_v2' AND event_time_ms >= (extract(epoch FROM now()) * 1000 - 86400000)",
           "refId": "A"
         }
       ],
@@ -226,7 +226,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"Đang mở\" FROM strategy_trades WHERE source='strategy_h1' AND status IN ('PENDING','OPEN')",
+          "rawSql": "SELECT count(*) AS \"Đang mở\" FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('PENDING','OPEN')",
           "refId": "A"
         }
       ],
@@ -502,7 +502,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(event_time_ms/1000.0) AS time, (payload->'signal'->>'p_touch')::float AS p_touch, (payload->'signal'->>'p_up')::float AS p_up, (payload->'signal'->>'thr_touch')::float AS nguong_touch FROM signal_events WHERE source='strategy_h1' AND payload->'signal' IS NOT NULL AND $__timeFilter(to_timestamp(event_time_ms/1000.0)) ORDER BY 1",
+          "rawSql": "SELECT to_timestamp(event_time_ms/1000.0) AS time, (payload->'signal'->>'p_touch')::float AS p_touch, (payload->'signal'->>'p_up')::float AS p_up, (payload->'signal'->>'thr_touch')::float AS nguong_touch FROM signal_events WHERE source='strategy_h1_v2' AND payload->'signal' IS NOT NULL AND $__timeFilter(to_timestamp(event_time_ms/1000.0)) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -548,7 +548,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp((payload->>'hour_open_ms')::bigint/1000.0) AS nen_1h, payload->'decision'->>'side' AS huong, (payload->'decision'->>'good')::boolean AS tin_hieu, payload->'decision'->>'admitted' AS vao_lenh, payload->'decision'->>'skip_reason' AS ly_do_bo, round((payload->'signal'->>'p_touch')::numeric,3) AS p_touch, round((payload->'signal'->>'p_up')::numeric,3) AS p_up, round((payload->'signal'->>'b_pct')::numeric*100,2) AS b_pct, payload->'data_quality'->>'decided_after_s' AS tre_s FROM signal_events WHERE source='strategy_h1' ORDER BY event_time_ms DESC LIMIT 48",
+          "rawSql": "SELECT to_timestamp((payload->>'hour_open_ms')::bigint/1000.0) AS nen_1h, payload->'decision'->>'side' AS huong, (payload->'decision'->>'good')::boolean AS tin_hieu, payload->'decision'->>'admitted' AS vao_lenh, payload->'decision'->>'skip_reason' AS ly_do_bo, round((payload->'signal'->>'p_touch')::numeric,3) AS p_touch, round((payload->'signal'->>'p_up')::numeric,3) AS p_up, round((payload->'signal'->>'b_pct')::numeric*100,2) AS b_pct, payload->'data_quality'->>'decided_after_s' AS tre_s FROM signal_events WHERE source='strategy_h1_v2' ORDER BY event_time_ms DESC LIMIT 48",
           "refId": "A"
         }
       ],
@@ -625,7 +625,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS thoat_luc, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS huong, status AS ket_qua, round(entry::numeric,1) AS gia_vao, round(exit_price::numeric,1) AS gia_thoat, round(r_net::numeric,3) AS r_sau_phi, round((state->>'slippage_r')::numeric,3) AS lech_vs_backtest_r, round(equity_after::numeric,4) AS von FROM strategy_trades WHERE source='strategy_h1' AND status IN ('TP','SL','ANOMALY','TIMEOUT') ORDER BY exit_close_ms DESC LIMIT 50",
+          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS thoat_luc, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS huong, status AS ket_qua, round(entry::numeric,1) AS gia_vao, round(exit_price::numeric,1) AS gia_thoat, round(r_net::numeric,3) AS r_sau_phi, round((state->>'slippage_r')::numeric,3) AS lech_vs_backtest_r, round(equity_after::numeric,4) AS von FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('TP','SL','ANOMALY','TIMEOUT') ORDER BY exit_close_ms DESC LIMIT 50",
           "refId": "A"
         }
       ],
@@ -848,7 +848,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS time, equity_after AS von FROM strategy_trades WHERE source='strategy_h1' AND equity_after IS NOT NULL AND $__timeFilter(to_timestamp(exit_close_ms/1000.0)) ORDER BY 1",
+          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS time, equity_after AS von FROM strategy_trades WHERE source='strategy_h1_v2' AND equity_after IS NOT NULL AND $__timeFilter(to_timestamp(exit_close_ms/1000.0)) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -911,7 +911,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT time, r_tich_luy FROM (SELECT to_timestamp(exit_close_ms/1000.0) AS time, sum(r_net) OVER (ORDER BY exit_close_ms) AS r_tich_luy FROM strategy_trades WHERE source='strategy_h1' AND r_net IS NOT NULL) x WHERE $__timeFilter(time) ORDER BY 1",
+          "rawSql": "SELECT time, r_tich_luy FROM (SELECT to_timestamp(exit_close_ms/1000.0) AS time, sum(r_net) OVER (ORDER BY exit_close_ms) AS r_tich_luy FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL) x WHERE $__timeFilter(time) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -951,7 +951,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(hour_open_ms/1000.0) AS nen_1h, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS huong, status, to_timestamp(entry_ms/1000.0) AS vao_luc, round(entry::numeric,1) AS gia_vao, round(tp::numeric,1) AS tp, round(sl::numeric,1) AS sl, round(b_pct::numeric*100,2) AS b_pct, round((state->>'last_close')::numeric,1) AS gia_gan_nhat FROM strategy_trades WHERE source='strategy_h1' AND status IN ('PENDING','OPEN') ORDER BY hour_open_ms",
+          "rawSql": "SELECT to_timestamp(hour_open_ms/1000.0) AS nen_1h, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS huong, status, to_timestamp(entry_ms/1000.0) AS vao_luc, round(entry::numeric,1) AS gia_vao, round(tp::numeric,1) AS tp, round(sl::numeric,1) AS sl, round(b_pct::numeric*100,2) AS b_pct, round((state->>'last_close')::numeric,1) AS gia_gan_nhat FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('PENDING','OPEN') ORDER BY hour_open_ms",
           "refId": "A"
         }
       ],
@@ -991,7 +991,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT status AS ket_qua, count(*) AS so_lenh, round(avg(r_net)::numeric,3) AS r_tb, round(sum(r_net)::numeric,2) AS tong_r, round(avg((state->>'slippage_r')::float)::numeric,3) AS lech_tb_r FROM strategy_trades WHERE source='strategy_h1' AND r_net IS NOT NULL GROUP BY 1 UNION ALL SELECT 'TỔNG', count(*), round(avg(r_net)::numeric,3), round(sum(r_net)::numeric,2), round(avg((state->>'slippage_r')::float)::numeric,3) FROM strategy_trades WHERE source='strategy_h1' AND r_net IS NOT NULL",
+          "rawSql": "SELECT status AS ket_qua, count(*) AS so_lenh, round(avg(r_net)::numeric,3) AS r_tb, round(sum(r_net)::numeric,2) AS tong_r, round(avg((state->>'slippage_r')::float)::numeric,3) AS lech_tb_r FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL GROUP BY 1 UNION ALL SELECT 'TỔNG', count(*), round(avg(r_net)::numeric,3), round(sum(r_net)::numeric,2), round(avg((state->>'slippage_r')::float)::numeric,3) FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL",
           "refId": "A"
         }
       ],

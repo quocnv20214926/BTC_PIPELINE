@@ -8,6 +8,8 @@ x-app: &app
     BACKFILL_DAYS: ${BACKFILL_DAYS:-28}   # tối đa: Binance chỉ giữ ~30 ngày open interest / ratio
     TZ: UTC
     LOOKBACK: ${LOOKBACK:-60}
+    BUILD_FEATURE_SETS: ${BUILD_FEATURE_SETS:-1}   # 0 = không dựng bảng feature_sets (strategy-h1 không dùng)
+    FEATURE_SETS_DAYS: ${FEATURE_SETS_DAYS:-3}      # chỉ dựng cửa sổ trong N ngày gần nhất
     POLL_SECONDS: ${POLL_SECONDS:-60}
   volumes:
     - ./artifacts:/app/artifacts
@@ -81,7 +83,7 @@ services:
     <<: *app
     environment:
       <<: *env
-      STRATEGY_BUNDLE: ${STRATEGY_BUNDLE:-artifacts/1h_strategy_v2/models_final.joblib}
+      STRATEGY_BUNDLE: ${STRATEGY_BUNDLE:-artifacts/1h_strategy_v2/models_final.zip}
       STRATEGY_HISTORY_DAYS: ${STRATEGY_HISTORY_DAYS:-200}
       STRATEGY_MAX_WAIT_S: ${STRATEGY_MAX_WAIT_S:-600}
       STRATEGY_CATCHUP_HOURS: ${STRATEGY_CATCHUP_HOURS:-6}
@@ -90,6 +92,23 @@ services:
       STRATEGY_START_EQUITY: ${STRATEGY_START_EQUITY:-1.0}
       POSITIONING_TS_SHIFT_MS: ${POSITIONING_TS_SHIFT_MS:-0}
     command: [ python, -m, pipeline, strategy-h1 ]
+  assistant:
+    <<: *app
+    environment:
+      <<: *env
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}      # trống -> chế độ mẫu, không gọi LLM
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-${LLM_MODEL:-claude-haiku-5-5}}
+      ASSISTANT_DAILY_TOKENS: ${ASSISTANT_DAILY_TOKENS:-400000}
+      ASSISTANT_PORT: "8001"
+      ASSISTANT_TRUSTED_PROXIES: ${ASSISTANT_TRUSTED_PROXIES:-0}   # 1 nếu đứng sau Tailscale Funnel / 1 reverse proxy; 0 = không tin X-Forwarded-For
+      ASSISTANT_ACCOUNT_USDT: ${ASSISTANT_ACCOUNT_USDT:-10000}   # tài khoản giả định, chỉ để quy đổi khối lượng ra BTC
+      ASSISTANT_PAPER_SINCE: ${PUBLIC_SINCE:-}
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+      - ./historical_data/BTCUSDT_5m_all.csv:/app/historical_data/BTCUSDT_5m_all.csv:ro
+    ports:
+      - "127.0.0.1:8001:8001"                          # chỉ localhost; mở ra ngoài bằng Tailscale Funnel
+    command: [ python, -m, assistant ]
   public-site:
     <<: *app
     environment:

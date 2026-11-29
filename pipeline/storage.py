@@ -1,5 +1,6 @@
 import hashlib
 import os
+import time
 from pathlib import Path
 
 import psycopg
@@ -54,13 +55,26 @@ def save_event(db, e):
     return bool(row)
 
 
-def build_windows(db, lookback):
+def build_windows(db, lookback, recent_days=-1, now_ms=None):
     # Mỗi timeframe chỉ join các nguồn mà Binance thực sự hỗ trợ. 1m dùng
     # candle; từ 5m trở lên dùng candle + ratio + taker như pipeline cũ.
+    #
+    # Chi phí: chỉ quét `recent_days` ngày gần nhất (mặc định env FEATURE_SETS_DAYS = 3), không quét cả bảng
+    # observations mỗi lần writer ghi. recent_days=None -> quét toàn bộ (dựng lại / backfill thủ công).
+    # BUILD_FEATURE_SETS=0 tắt hẳn (chiến lược H1 đọc thẳng observations, không dùng feature_sets).
+    if os.getenv('BUILD_FEATURE_SETS', '1').strip().lower() in ('0', 'false', 'no', 'off'):
+        return 0
     if lookback < 2:
         raise ValueError('LOOKBACK must be at least 2')
+    if recent_days == -1:
+        recent_days = float(os.getenv('FEATURE_SETS_DAYS', '3'))
+    now = int(time.time() * 1000) if now_ms is None else int(now_ms)
     created = 0
     for tf, step in INTERVALS.items():
+        # Cửa sổ có biên phải >= cutoff cần thêm (lookback-1) kỳ phía trước để đủ nến.
+        cutoff = None if not recent_days else now - int(recent_days * 86_400_000)
+        first = None if cutoff is None else cutoff - lookback * step
+        extra, args = ('', (INSTRUMENT, tf)) if first is None else (' AND c.period_start_ms >= %s', (INSTRUMENT, tf, first))
         # SQL đã sắp xếp theo thời gian; complete_windows tiếp tục loại các
         # đoạn bị đứt timestamp trước khi tính feature set.
         kinds = KINDS_BY_TIMEFRAME[tf]
@@ -68,8 +82,8 @@ def build_windows(db, lookback):
             rows = db.execute('''SELECT c.period_start_ms,
                 jsonb_build_object('event_id',c.event_id,'data',c.data,'received_at_ms',c.received_at_ms,'mode',c.mode) AS candle
                 FROM observations c
-                WHERE c.instrument=%s AND c.timeframe=%s AND c.kind='candle'
-                ORDER BY c.period_start_ms''', (INSTRUMENT, tf)).fetchall()
+                WHERE c.instrument=%s AND c.timeframe=%s AND c.kind='candle' ''' + extra + '''
+                ORDER BY c.period_start_ms''', args).fetchall()
         else:
             rows = db.execute('''SELECT c.period_start_ms,
                 jsonb_build_object('event_id',c.event_id,'data',c.data,'received_at_ms',c.received_at_ms,'mode',c.mode) AS candle,
@@ -78,14 +92,17 @@ def build_windows(db, lookback):
                 FROM observations c
                 JOIN observations r USING(instrument,timeframe,period_start_ms)
                 JOIN observations t USING(instrument,timeframe,period_start_ms)
-                WHERE c.instrument=%s AND c.timeframe=%s AND c.kind='candle' AND r.kind='ratio' AND t.kind='taker'
-                ORDER BY c.period_start_ms''', (INSTRUMENT, tf)).fetchall()
-        existing = {r['window_end_ms'] for r in db.execute('SELECT window_end_ms FROM feature_sets WHERE timeframe=%s AND lookback=%s AND feature_version=%s', (tf, lookback, VERSION))}
+                WHERE c.instrument=%s AND c.timeframe=%s AND c.kind='candle' AND r.kind='ratio' AND t.kind='taker' ''' + extra + '''
+                ORDER BY c.period_start_ms''', args).fetchall()
+        existing = {r['window_end_ms'] for r in db.execute(
+            'SELECT window_end_ms FROM feature_sets WHERE timeframe=%s AND lookback=%s AND feature_version=%s'
+            + ('' if cutoff is None else ' AND window_end_ms >= %s'),
+            (tf, lookback, VERSION) + (() if cutoff is None else (cutoff,)))}
         for window in complete_windows(rows, tf, lookback):
             # end là mốc ngay sau period cuối, dùng làm định danh và biên phải
             # của window theo quy ước [window_start, window_end).
             end = window[-1]['period_start_ms'] + step
-            if end in existing:
+            if end in existing or (cutoff is not None and end < cutoff):
                 continue
             fid = window_id(tf, end, lookback)
             points = [r[k] for r in window for k in kinds]

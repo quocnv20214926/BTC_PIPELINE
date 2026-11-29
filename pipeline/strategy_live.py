@@ -19,7 +19,7 @@ Model phải train lại mỗi quý (fold walk-forward của quý mới): log c�
 Hệ thống KHÔNG đặt lệnh thật: mọi lệnh là paper (forward test).
 
 Biến môi trường:
-  STRATEGY_BUNDLE           artifacts/1h_strategy_v2/models_final.joblib
+  STRATEGY_BUNDLE           artifacts/1h_strategy_v2/models_final.zip   (bản cũ .joblib vẫn nạp được nếu chưa chuyển đổi)
   STRATEGY_HISTORY_DAYS     200
   STRATEGY_MAX_WAIT_S       600     chờ dữ liệu vị thế tối đa sau khi giờ đóng
   STRATEGY_POLL_SECONDS     15
@@ -64,9 +64,20 @@ def env(name, default, cast=str):
     return cast(default if v in (None, '') else v)
 
 
+def resolve_bundle(path: Path) -> Path:
+    """Bundle zip (không pickle) là mặc định. Chưa chuyển đổi thì lùi về file .joblib cùng tên (cảnh báo)."""
+    if path.exists():
+        return path
+    legacy = path.with_suffix('.joblib')
+    if path.suffix == '.zip' and legacy.exists():
+        log.warning('chưa có %s, dùng bundle cũ %s (pickle). Chuyển đổi: python model_training/convert_bundle.py', path, legacy)
+        return legacy
+    return path
+
+
 class Settings:
     def __init__(self):
-        self.bundle_path = Path(env('STRATEGY_BUNDLE', 'artifacts/1h_strategy_v2/models_final.joblib'))
+        self.bundle_path = resolve_bundle(Path(env('STRATEGY_BUNDLE', 'artifacts/1h_strategy_v2/models_final.zip')))
         self.source = env('STRATEGY_SOURCE', STRATEGY_SOURCE)
         self.history_days = env('STRATEGY_HISTORY_DAYS', '200', float)
         self.max_wait_ms = int(env('STRATEGY_MAX_WAIT_S', '600', float) * 1000)
@@ -276,6 +287,7 @@ def signal_event(row: dict, H: int, bundle: dict, settings: Settings, quality: d
                               f'(90 ngày); TP {cfg.tp_mult}b, SL {cfg.sl_mult}b, vào {cfg.entry_mode}, '
                               f'tối đa {cfg.max_positions} lệnh, giữ tối đa {cfg.max_hold_hours}h')},
         'data_quality': quality,
+        'explain': row.get('explain'),            # đóng góp đặc trưng (XGBoost) để giải thích lệnh; None nếu không tính được
         'model': {'bundle': settings.bundle_path.name, 'bundle_id': bundle_id(bundle), 'strategy': bundle.get('strategy'),
                   'trained_quarter': bundle.get('trained_quarter')},
     }

@@ -1136,7 +1136,6 @@ def export_bundle(D: Data, cfg: StrategyConfig, path: str | None = None, log=pri
     """Bundle live = model của quý chứa nến cuối cùng (đúng như fold walk-forward của quý đó: train tới Q - 2 quý),
     5 seed. Lưu kèm lịch sử dự báo của cửa sổ (dir_window_days ngày trước quý + phần đã qua của quý) để live tính
     ngưỡng trượt giống hệt walk-forward. Định dạng portable: XGBoost JSON + config dict."""
-    import joblib
     if not cfg.locked_from:
         raise RuntimeError("bundle chỉ xuất từ config đã khoá")
     if cfg.model_kind != "xgb":
@@ -1171,17 +1170,19 @@ def export_bundle(D: Data, cfg: StrategyConfig, path: str | None = None, log=pri
         pt.append(r["p_touch"]); pu.append(0.5 + d)
         log(msg)
     hist = pd.DataFrame({"t_ns": ds.timestamp_ns[win], "p_touch": np.mean(pt, axis=0), "p_up": np.mean(pu, axis=0)})
-    out = Path(path or Path(cfg.output_dir) / "models_final.joblib")
+    import bundle_io
+    out = Path(path or Path(cfg.output_dir) / "models_final.zip")        # .zip = định dạng không pickle; .joblib = bản cũ
     out.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"format": "portable-v2", "strategy": STRATEGY, "config": asdict(cfg), "models": models, "direction_blend": blend,
+    bundle_io.save_raw({"format": "portable-v2", "strategy": STRATEGY, "config": asdict(cfg), "models": models, "direction_blend": blend,
                  "touch_names": list(ds.names), "dir_names": list(D.dir_names), "trained_quarter": str(q),
                  "history": hist, "data_end_ns": int(ds.timestamp_ns[-1])}, out)
     return out
 
 
 def load_bundle(path: str | Path) -> dict:
-    import joblib
-    b = joblib.load(path)
+    """Nạp bundle: zip (không pickle, định dạng chuẩn) hoặc joblib cũ (chỉ nạp file tin cậy do chính mình tạo)."""
+    import bundle_io
+    b = bundle_io.load_raw(path)
     if b.get("format") != "portable-v2":
         raise ValueError(f"{path}: không phải bundle {STRATEGY} (portable-v2)")
     b["config"] = config_from_dict(b["config"], b["config"].get("locked_from", ""))
@@ -1204,6 +1205,35 @@ def predict_bundle(bundle: dict, x_touch: np.ndarray, x_dir: np.ndarray, ts_ns: 
                 d = d + w * (nn_models.scores(nn_models.predict_model(m["nn"][k], x_dir, ts_ns))[0] - 0.5)
         pus.append(0.5 + d)
     return pt, np.mean(pus, axis=0)
+
+
+def explain_contrib(bundle: dict, x_touch: np.ndarray, x_dir: np.ndarray, topk: int = 5) -> dict:
+    """Đóng góp của từng đặc trưng cho MỘT hàng (hàng cuối của x_touch / x_dir), chỉ phần XGBoost, trung bình các seed.
+    touch: log-odds thô của XGBoost (chưa chia nhiệt độ T_touch); dir: chênh log-odds giữa lớp 'lên trước' và 'xuống trước'
+    (dương = nghiêng về tăng). LSTM của Direction không có phân rã theo đặc trưng nên không nằm ở đây.
+    Chỉ để giải thích, không ảnh hưởng tín hiệu."""
+    import xgboost as xgb
+
+    def mean_contrib(items, x, names, three_class):
+        acc = None
+        for model, best in items:
+            c = model.get_booster().predict(xgb.DMatrix(np.asarray(x[-1:], dtype=np.float32)), pred_contribs=True,
+                                            iteration_range=(0, best))
+            c = np.asarray(c, dtype=np.float64)
+            c = (c[0, 1, :] - c[0, 2, :]) if (three_class and c.ndim == 3) else c[0]
+            acc = c if acc is None else acc + c
+        c = acc / len(items)
+        vals = np.asarray(x[-1], dtype=np.float64)
+        order = np.argsort(-np.abs(c[:-1]))[:topk]
+        return {"bias": float(c[-1]), "total": float(c.sum()) if np.isfinite(c.sum()) else None,
+                "top": [{"feature": str(names[i]), "value": float(vals[i]) if np.isfinite(vals[i]) else None,
+                         "contrib": float(c[i]) if np.isfinite(c[i]) else None} for i in order]}
+
+    touch = mean_contrib([m["touch"]["touch"] for m in bundle["models"]], x_touch, bundle["touch_names"], False)
+    d_items = [m["direction"] for m in bundle["models"]]
+    three = d_items[0][0].get_booster().num_boosted_rounds() > 0 and d_items[0][0].n_classes_ == 3
+    direction = mean_contrib(d_items, x_dir, bundle["dir_names"], three)
+    return {"touch": touch, "direction": direction, "note": "chỉ phần XGBoost; LSTM (50% hướng) không phân rã được"}
 
 
 def predict_live(bundle: dict, candles_1h: pd.DataFrame, positioning_5m: pd.DataFrame, funding: pd.DataFrame | None,
@@ -1230,7 +1260,11 @@ def predict_live(bundle: dict, candles_1h: pd.DataFrame, positioning_5m: pd.Data
     thr_t, thL, thS = float(TT[0, 0, 0]), float(TL[0, 0, 0]), float(TS[0, 0, 0])
     touch_ok = bool(pt[-1] >= thr_t)
     dir_ok = bool(_side_mask(np.array([d]), np.array([thL]), np.array([thS]))[0])
-    return {"timestamp": pd.to_datetime(t_now, utc=True), "t_ns": t_now, "close": float(ds.close[-1]),
+    try:                                                  # chỉ để giải thích; lỗi ở đây không được làm hỏng tín hiệu
+        explain = explain_contrib(bundle, ds.x, X)
+    except Exception:                                     # noqa: BLE001
+        explain = None
+    return {"explain": explain, "timestamp": pd.to_datetime(t_now, utc=True), "t_ns": t_now, "close": float(ds.close[-1]),
             "b": float(ds.barrier_pct[-1]), "p_touch": float(pt[-1]), "p_up": float(pu[-1]), "conf": abs(d),
             "side": 1 if d > 0 else -1, "thr_touch": thr_t, "thr_long": thL, "thr_short": thS,
             "touch_ok": touch_ok, "dir_ok": dir_ok, "signal": touch_ok and dir_ok,

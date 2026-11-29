@@ -27,6 +27,7 @@ from pipeline import strategy_exec as sx  # noqa: E402
 H, M5, M1 = 3_600_000, 300_000, 60_000
 HD = ROOT / 'historical_data'
 ART = ROOT / 'artifacts' / '1h_strategy_v2'
+BUNDLE_FILE = ART / 'models_final.zip' if (ART / 'models_final.zip').exists() else ART / 'models_final.joblib'
 
 
 def bar(t, o, h, l, c, step=M5):
@@ -189,7 +190,7 @@ def five_minute_file():
 
 def have_history():
     need = [HD / 'BTCUSDT_positioning_5m.csv', HD / 'BTCUSDT_funding.csv', ART / 'walkforward_signals.csv',
-            ART / 'models_final.joblib']
+            BUNDLE_FILE]
     return all(p.exists() for p in need) and (five_minute_file() is not None)
 
 
@@ -220,12 +221,12 @@ class LivePipelineTests(unittest.TestCase):
     def setUpClass(cls):
         import strategy_h1 as st
         os.environ['DATABASE_URL'] = os.environ['TEST_DATABASE_URL']
-        os.environ.update({'STRATEGY_BUNDLE': str(ART / 'models_final.joblib'), 'STRATEGY_FILL_BARS': '5m',
+        os.environ.update({'STRATEGY_BUNDLE': str(BUNDLE_FILE), 'STRATEGY_FILL_BARS': '5m',
                            'STRATEGY_HISTORY_DAYS': '200'})
         from pipeline.core import candle, metric, premium, validate
         from pipeline.storage import connect, init_schema, save_event
         os.chdir(ROOT)
-        cls.bundle = st.load_bundle(ART / 'models_final.joblib')
+        cls.bundle = st.load_bundle(BUNDLE_FILE)
         cls.END = int(cls.bundle['data_end_ns'] // 1_000_000) + H     # giờ quyết định của nến 1h cuối trong bundle
         init_schema()
         with connect() as db:

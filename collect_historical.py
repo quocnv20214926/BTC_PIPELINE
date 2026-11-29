@@ -9,8 +9,8 @@ Funding rate history (/fapi/v1/fundingRate, every 8h since listing) is written t
 historical_data/BTCUSDT_funding.csv.
 
 Usage:
-  python collect_historical.py                         # all timeframes + funding, up to the latest closed candle
-  python collect_historical.py --timeframes 5m 1h      # skip the heavy 1m download
+  python collect_historical.py                         # 5m + funding, up to the latest closed candle
+  python collect_historical.py --timeframes 1m         # other timeframes only on request (not used by the project)
   python collect_historical.py --end 2026-10-01 --no-funding
 """
 import argparse
@@ -239,8 +239,9 @@ def collect(folder, start, end, timeframes=None, funding=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--end', help='Exclusive UTC end date, YYYY-MM-DD; default latest closed candles')
-    parser.add_argument('--timeframes', nargs='+', default=list(STEPS), choices=list(STEPS),
-                        help='timeframes to collect (default: all)')
+    parser.add_argument('--timeframes', nargs='+', default=['5m'], choices=list(STEPS),
+                        help='timeframes to collect (default: 5m only; the strategy builds 1h from 5m, '
+                             'live 1m candles come from the collector into PostgreSQL)')
     parser.add_argument('--no-funding', action='store_true', help='skip the funding-rate history')
     args = parser.parse_args()
     folder = Path(__file__).resolve().parent / 'historical_data'

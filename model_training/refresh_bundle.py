@@ -11,8 +11,8 @@ Sang quý mới thì phải train lại bằng train_strategy_h1.ipynb (worker s
 Các bước:
     python collect_historical.py --timeframes 5m 1h      # nến 5m / 1h + funding tới nến đóng gần nhất
     python collect_positioning.py                        # vị thế (data.binance.vision, trễ khoảng 1 ngày) + dựng bảng
-    python model_training/refresh_bundle.py              # bundle mặc định artifacts/1h_strategy_v2/models_final.joblib
-Bản cũ được lưu lại thành models_final.<data_end cũ>.joblib.
+    python model_training/refresh_bundle.py              # bundle mặc định artifacts/1h_strategy_v2/models_final.zip
+Bản cũ được lưu lại thành models_final.<data_end cũ>.zip.
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ import strategy_h1 as st  # noqa: E402
 
 
 def extend(bundle_path: Path, log=print) -> Path:
-    import joblib
-    raw = joblib.load(bundle_path)
+    import bundle_io
+    raw = bundle_io.load_raw(bundle_path)
     b = st.load_bundle(bundle_path)
     cfg: st.StrategyConfig = b["config"]
     D = st.build(cfg, log=log)
@@ -69,11 +69,11 @@ def extend(bundle_path: Path, log=print) -> Path:
         log(f"kiểm tra 48 giờ cuối của lịch sử cũ: max |Δp_touch| = {dt:.2e}")
         if dt > 1e-4:
             raise RuntimeError("dự báo khác lịch sử cũ - dữ liệu lịch sử đã đổi? Hãy train lại bằng notebook")
-    backup = bundle_path.with_name(f"{bundle_path.stem}.{pd.to_datetime(end_old, utc=True):%Y%m%dT%H%M}.joblib")
+    backup = bundle_path.with_name(f"{bundle_path.stem}.{pd.to_datetime(end_old, utc=True):%Y%m%dT%H%M}{bundle_path.suffix}")
     shutil.copy2(bundle_path, backup)
     raw["history"] = pd.concat([raw["history"], add], ignore_index=True).drop_duplicates("t_ns", keep="last")
     raw["data_end_ns"] = int(add.t_ns.iloc[-1])
-    joblib.dump(raw, bundle_path)
+    bundle_io.save_raw(raw, bundle_path)
     q_now = pd.Period(pd.Timestamp.now(tz="UTC").tz_localize(None), "Q")
     log(f"nối {len(add)} giờ: {pd.to_datetime(add.t_ns.iloc[0], utc=True)} -> {pd.to_datetime(add.t_ns.iloc[-1], utc=True)}; "
         f"lịch sử {len(raw['history'])} giờ; bản cũ: {backup.name}")
@@ -84,7 +84,7 @@ def extend(bundle_path: Path, log=print) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bundle", default="artifacts/1h_strategy_v2/models_final.joblib")
+    ap.add_argument("--bundle", default="artifacts/1h_strategy_v2/models_final.zip")
     a = ap.parse_args()
     import os
     os.chdir(ROOT)

@@ -417,9 +417,9 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
     const items = [
       ['Mỗi giờ một lần', 'Khi nến 1 giờ đóng, model ước lượng khả năng giá BTC biến động mạnh trong 8 giờ tới và hướng có khả năng xảy ra hơn, dựa trên giá và vị thế của thị trường phái sinh.'],
       ['Chỉ vào lệnh khi đủ chắc', 'Phần lớn các giờ không có tín hiệu. Chỉ vào lệnh khi cả khả năng biến động lẫn độ tự tin về hướng thuộc nhóm cao nhất.'],
-      [`Rủi ro ${nf(0).format(r.risk_pct)}% mỗi lệnh`, `Chạm cắt lỗ mất khoảng ${nf(1).format(r.risk_pct)}% tài khoản; chạm chốt lời được khoảng ${nf(1).format(win)}%, trước phí giao dịch ${nf(2).format(r.fee_pct)}% mỗi lượt vào ra.`],
-      ['Thoát sớm khi bất thường', `Nếu một nến 5 phút chạy ngược hướng lệnh với biên độ từ ${nf(2).format(r.anomaly_pct)}% trở lên, lệnh được đóng ngay để giảm lỗ.`],
-      [`Tối đa ${r.max_positions} lệnh cùng lúc`, `Mỗi lệnh có điểm chốt lời và cắt lỗ riêng, giữ tối đa ${r.max_hold_days} ngày.`],
+      [`Rủi ro ${nf(0).format(r.risk_pct)}% mỗi lệnh`, `Chạm cắt lỗ mất khoảng ${nf(1).format(r.risk_pct)}% tài khoản; chạm chốt lời được khoảng ${nf(1).format(win)}%, trước phí giao dịch khoảng ${nf(2).format(r.fee_pct)}% mỗi lượt vào ra.`],
+      ['Vào lệnh chờ giá tốt hơn', 'Đặt lệnh limit tốt hơn giá mở một chút, chờ tối đa 10 phút; không khớp thì vào theo giá thị trường.'],
+      [`Tối đa ${r.max_positions} lệnh cùng lúc`, `Mỗi lệnh có điểm chốt lời và cắt lỗ riêng bằng nhau, giữ tối đa ${r.max_hold_hours} giờ.`],
       ['Không chỉnh sửa sau', 'Lệnh được ghi lại ngay khi ra quyết định. Trang này cập nhật tự động; không có lệnh nào bị ẩn hay xoá.'],
     ];
     for (const [k, v] of items) { const b = el('div'); b.append(el('b', {}, k), el('p', { class: 'small muted' }, v)); host.append(b); }
