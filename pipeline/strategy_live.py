@@ -1,33 +1,34 @@
-"""Worker `strategy-h1`: chạy chiến lược H1 (touch + Direction, model_training/strategy_h1.py) trên dữ liệu live và
-quản lý lệnh paper bằng bộ thực thi pipeline/strategy_exec.py (khớp strategy_h1.simulate + select_trades).
+"""`strategy-h1` worker: runs the H1 strategy (touch + Direction, model_training/strategy_h1.py) on live data and
+manages paper orders with the executor pipeline/strategy_exec.py (matches strategy_h1.simulate + select_trades).
 
-Mỗi giờ H (nến 1h [H-1h, H) vừa đóng):
-  1. Chờ đủ dữ liệu: 12 nến 5m của giờ đó + dòng vị thế của nến 5m cuối giờ (oi, top_acct_ratio, top_ratio,
-     ratio, premium). Quá STRATEGY_MAX_WAIT_S giây thì vẫn tính (bảng vị thế giữ giá trị cũ <= 15 phút, như train).
-  2. Dựng dữ liệu đúng như train: nến 5m (DB, phần thiếu lấy REST) -> strategy_h1.aggregate_1h -> nến 1h
-     (STRATEGY_HISTORY_DAYS ngày); bảng vị thế 5m bằng positioning_data.align (cùng hàm dựng bảng train);
-     funding đã chốt (REST /fapi/v1/fundingRate, 200 kỳ gần nhất).
-  3. strategy_h1.predict_live -> p_touch, p_up, ngưỡng trượt, tín hiệu, hướng, b. Ngưỡng trượt (touch 14 ngày,
-     Direction 90 ngày) tính trên lịch sử dự báo của CÙNG bundle: phần lưu trong bundle (walk-forward) + các giờ live
-     đã ghi trong signal_events -> giống hệt walk-forward.
-  4. Ghi signal_events (source strategy_h1_v2, timeframe 1h) + outbox (signals.model.v1) trong cùng transaction.
-     Có tín hiệu -> bộ thực thi nhận / bỏ (tối đa max_positions lệnh, cách >= min_gap giờ) và tạo lệnh PENDING.
-Mỗi vòng lặp: lệnh PENDING vào theo cfg.entry_mode (limit lùi 0.05b trong 10 phút rồi market) và lệnh OPEN được theo
-dõi trên nến 1m (thiếu nến 1m thì dùng nến 5m): TP / SL, hết hạn sau max_hold_hours.
+Every hour H (the 1h candle [H-1h, H) has just closed):
+  1. Wait for enough data: the 12 5m candles of that hour + the positioning row of the last 5m candle of the hour (oi, top_acct_ratio, top_ratio,
+     ratio, premium). After STRATEGY_MAX_WAIT_S seconds it computes anyway (the positioning table keeps stale values <= 15 minutes, as in training).
+  2. Build the data exactly as in training: 5m candles (DB, missing part from REST) -> strategy_h1.aggregate_1h -> 1h candles
+     (STRATEGY_HISTORY_DAYS days); the 5m positioning table via positioning_data.align (the same function that builds the training table);
+     settled funding (REST /fapi/v1/fundingRate, the last 200 periods).
+  3. strategy_h1.predict_live -> p_touch, p_up, rolling thresholds, signal, direction, b. The rolling thresholds (touch 14 days,
+     Direction 90 days) are computed over the forecast history of the SAME bundle: the part stored in the bundle (walk-forward) + the live hours
+     already recorded in signal_events -> identical to the walk-forward.
+  4. Write signal_events (source strategy_h1_v2, timeframe 1h) + outbox (signals.model.v1) in the same transaction.
+     With a signal -> the executor accepts / drops it (at most max_positions orders, >= min_gap hours apart) and creates a PENDING order.
+Each loop: PENDING orders enter per cfg.entry_mode (limit pulled back 0.05b within 10 minutes, then market) and OPEN orders are
+tracked on 1m candles as soon as each one closes: TP / SL, expiring after max_hold_hours. A minute that is still missing
+FALLBACK_WAIT_MS after its 5m candle closed is covered by the rest of that 5m candle.
 
-Model phải train lại mỗi quý (fold walk-forward của quý mới): log cảnh báo khi bundle cũ hơn quý hiện tại.
-Hệ thống KHÔNG đặt lệnh thật: mọi lệnh là paper (forward test).
+The model must be retrained every quarter (walk-forward fold of the new quarter): a warning is logged when the bundle is older than the current quarter.
+The system does NOT place real orders: every order is paper (forward test).
 
-Biến môi trường:
-  STRATEGY_BUNDLE           artifacts/1h_strategy_v2/models_final.zip   (bản cũ .joblib vẫn nạp được nếu chưa chuyển đổi)
+Environment variables:
+  STRATEGY_BUNDLE           artifacts/1h_strategy_v2/models_final.zip   (the old .joblib is still loadable if not yet converted)
   STRATEGY_HISTORY_DAYS     200
-  STRATEGY_MAX_WAIT_S       600     chờ dữ liệu vị thế tối đa sau khi giờ đóng
-  STRATEGY_POLL_SECONDS     15
-  STRATEGY_CATCHUP_HOURS    6       khi khởi động lại: tính bù tín hiệu cho tối đa N giờ đã qua
-  STRATEGY_MAX_ENTRY_DELAY_MIN 10   tín hiệu ra quyết định trễ hơn H + N phút thì không vào lệnh (ghi lý do 'late')
-  STRATEGY_FILL_BARS        1m      nến dùng để khớp lệnh / TP / SL: 1m (thực tế) | 5m (giống hệt backtest)
+  STRATEGY_MAX_WAIT_S       600     maximum wait for positioning data after the hour closes
+  STRATEGY_POLL_SECONDS     15      (2 while waiting for the data of a closed hour; the worker also wakes 1 s after each hour)
+  STRATEGY_CATCHUP_HOURS    6       on restart: catch up signals for up to N past hours
+  STRATEGY_MAX_ENTRY_DELAY_MIN 10   if the decision comes later than H + N minutes, do not enter the order (reason recorded as 'late')
+  STRATEGY_FILL_BARS        1m      candles used to fill orders / TP / SL: 1m (realistic) | 5m (identical to the backtest)
   STRATEGY_START_EQUITY     1.0
-  POSITIONING_TS_SHIFT_MS   0       create_time (data.binance.vision) = timestamp REST + giá trị này
+  POSITIONING_TS_SHIFT_MS   0       create_time (data.binance.vision) = REST timestamp + this value
 """
 
 from __future__ import annotations
@@ -56,6 +57,8 @@ import strategy_h1 as st  # noqa: E402
 log = logging.getLogger(__name__)
 M1, M5, H1 = INTERVALS['1m'], INTERVALS['5m'], INTERVALS['1h']
 REST = 'https://fapi.binance.com'
+FALLBACK_WAIT_MS = 2 * M1        # how long a missing 1m candle is waited for once its 5m candle is there
+REF_WAIT_MS = M5 + 2 * M1        # how long a pending order waits for the open of its decision candle
 POS_KINDS = {'oi': 'oi', 'top_acct_ratio': 'top_acct', 'top_ratio': 'top_pos', 'ratio': 'acct'}
 
 
@@ -65,12 +68,12 @@ def env(name, default, cast=str):
 
 
 def resolve_bundle(path: Path) -> Path:
-    """Bundle zip (không pickle) là mặc định. Chưa chuyển đổi thì lùi về file .joblib cùng tên (cảnh báo)."""
+    """The zip bundle (no pickle) is the default. If not yet converted, fall back to the .joblib file of the same name (with a warning)."""
     if path.exists():
         return path
     legacy = path.with_suffix('.joblib')
     if path.suffix == '.zip' and legacy.exists():
-        log.warning('chưa có %s, dùng bundle cũ %s (pickle). Chuyển đổi: python model_training/convert_bundle.py', path, legacy)
+        log.warning('%s not found, using the old bundle %s (pickle). To convert: python model_training/convert_bundle.py', path, legacy)
         return legacy
     return path
 
@@ -92,10 +95,10 @@ class Settings:
 
 
 # --------------------------------------------------------------------------- #
-# Dữ liệu từ DB / REST
+# Data from DB / REST
 # --------------------------------------------------------------------------- #
 def db_candles(db, tf: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    """Nến đã đóng, open time trong [start_ms, end_ms)."""
+    """Closed candles with open time in [start_ms, end_ms)."""
     rows = db.execute("""SELECT period_start_ms, data FROM observations WHERE instrument=%s AND timeframe=%s
         AND kind='candle' AND period_start_ms >= %s AND period_start_ms < %s ORDER BY period_start_ms""",
                       (INSTRUMENT, tf, start_ms, end_ms)).fetchall()
@@ -133,7 +136,7 @@ def rest_get(path: str, params: dict, client: httpx.Client | None = None):
 
 
 class KlineHistory:
-    """Nến 5m cũ hơn phần DB đang giữ (collector chỉ backfill <= 28 ngày) lấy từ REST, giữ trong bộ nhớ."""
+    """5m candles older than what the DB holds (the collector only backfills <= 28 days) are fetched from REST and kept in memory."""
 
     def __init__(self):
         self.frame = pd.DataFrame(columns=['open_time_ms'])
@@ -156,7 +159,7 @@ class KlineHistory:
                                    **{k: [float(r[i]) for r in rows] for k, i in
                                       (('open', 1), ('high', 2), ('low', 3), ('close', 4), ('volume', 5),
                                        ('trades', 8), ('taker_buy_base_asset_volume', 9))}})
-                df = df[df['open_time_ms'] + M5 <= now_ms()]          # chỉ nến đã đóng
+                df = df[df['open_time_ms'] + M5 <= now_ms()]          # closed candles only
                 self.frame = (pd.concat([self.frame, df]).drop_duplicates('open_time_ms', keep='last')
                               .sort_values('open_time_ms').reset_index(drop=True))
         f = self.frame
@@ -164,7 +167,7 @@ class KlineHistory:
 
 
 def history_5m(db, rest: KlineHistory, start_ms: int, end_ms: int) -> pd.DataFrame:
-    """Nến 5m liên tục cho [start_ms, end_ms): DB ưu tiên, khoảng thiếu lấy REST."""
+    """Continuous 5m candles for [start_ms, end_ms): DB first, missing gaps fetched from REST."""
     dbf = db_candles(db, '5m', start_ms, end_ms)
     have = set(dbf['open_time_ms'].astype('int64'))
     missing = [t for t in range(start_ms, end_ms, M5) if t not in have]
@@ -178,7 +181,7 @@ def history_5m(db, rest: KlineHistory, start_ms: int, end_ms: int) -> pd.DataFra
 
 def positioning_frame(db, grid_open_ms: np.ndarray, start_ms: int, end_ms: int, ts_shift_ms: int,
                       ref_close: pd.Series | None = None) -> pd.DataFrame:
-    """Bảng vị thế 5m giống BTCUSDT_positioning_5m.csv, dựng từ observations (REST) bằng positioning_data.align."""
+    """5m positioning table like BTCUSDT_positioning_5m.csv, built from observations (REST) with positioning_data.align."""
     rows = db.execute("""SELECT kind, data FROM observations WHERE instrument=%s AND timeframe='5m'
         AND kind IN ('oi','top_acct_ratio','top_ratio','ratio') AND period_start_ms >= %s AND period_start_ms < %s""",
                       (INSTRUMENT, start_ms - 2 * M5, end_ms + 2 * M5)).fetchall()
@@ -207,7 +210,7 @@ class FundingCache:
                 self.frame = pd.DataFrame({'funding_time_ms': [int(r['fundingTime']) for r in rows],
                                            'funding_rate': [float(r['fundingRate']) for r in rows]})
                 self.at = time.monotonic()
-            except Exception as exc:  # noqa: BLE001 - dùng bản cũ / DB
+            except Exception as exc:  # noqa: BLE001 - use the old copy / DB
                 log.warning('funding REST failed: %s', exc)
                 if self.frame is None and db is not None:
                     self.frame = funding_from_db(db)
@@ -222,14 +225,14 @@ def funding_from_db(db) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- #
-# Tín hiệu
+# Signal
 # --------------------------------------------------------------------------- #
 def hour_readiness(db, H: int, ts_shift_ms: int) -> dict:
-    """Đủ 12 nến 5m của giờ [H-1h, H) và dòng vị thế của nến 5m cuối giờ (open H-5m) chưa?"""
+    """Are all 12 5m candles of the hour [H-1h, H) and the positioning row of the last 5m candle of the hour (open H-5m) available yet?"""
     n5 = db.execute("""SELECT count(*) AS n FROM observations WHERE instrument=%s AND timeframe='5m' AND kind='candle'
         AND period_start_ms >= %s AND period_start_ms < %s""", (INSTRUMENT, H - H1, H)).fetchone()['n']
     last = H - M5
-    want_ts = last - ts_shift_ms                       # timestamp REST tương ứng với nến 5m cuối giờ
+    want_ts = last - ts_shift_ms                       # REST timestamp corresponding to the last 5m candle of the hour
     got = {}
     for kind in POS_KINDS:
         row = db.execute("""SELECT 1 FROM observations WHERE instrument=%s AND timeframe='5m' AND kind=%s
@@ -245,7 +248,7 @@ def bundle_id(bundle: dict) -> str:
 
 
 def live_history(db, source: str, bid: str, since_ms: int) -> pd.DataFrame:
-    """Dự báo live (cùng bundle) đã ghi: t_ns = open time của nến 1h, p_touch, p_up."""
+    """Live forecasts (same bundle) already recorded: t_ns = open time of the 1h candle, p_touch, p_up."""
     rows = db.execute("""SELECT payload FROM signal_events WHERE source=%s AND event_time_ms >= %s
         AND payload->'model'->>'bundle_id' = %s AND payload->'signal' IS NOT NULL AND payload->>'signal' <> 'null'""",
                       (source, since_ms, bid)).fetchall()
@@ -256,13 +259,13 @@ def live_history(db, source: str, bid: str, since_ms: int) -> pd.DataFrame:
 
 def compute_signal(bundle: dict, candles_5m: pd.DataFrame, positioning: pd.DataFrame, funding: pd.DataFrame,
                    H: int, history: pd.DataFrame | None = None) -> dict:
-    """Đầu ra model cho nến 1h [H-1h, H). candles_5m: nến 5m kết thúc ở H."""
+    """Model output for the 1h candle [H-1h, H). candles_5m: 5m candles ending at H."""
     h1 = st.aggregate_1h(candles_5m)
     if not len(h1) or int(pd.Timestamp(h1['timestamp'].iloc[-1]).value // 1_000_000) != H - H1:
-        raise ValueError(f'nến 1h {pd.to_datetime(H - H1, unit="ms", utc=True)} chưa đủ 12 nến 5m')
+        raise ValueError(f'1h candle {pd.to_datetime(H - H1, unit="ms", utc=True)} does not yet have 12 5m candles')
     row = st.predict_live(bundle, h1, positioning, funding, history)
     if row['t_ns'] // 1_000_000 != H - H1:
-        raise ValueError('model không có dự báo cho giờ vừa đóng (thiếu lịch sử / gap)')
+        raise ValueError('the model has no forecast for the hour that just closed (missing history / gap)')
     return row
 
 
@@ -283,25 +286,25 @@ def signal_event(row: dict, H: int, bundle: dict, settings: Settings, quality: d
                      'tp_pct': cfg.tp_mult * b, 'sl_pct': cfg.sl_mult * b,
                      'tp_ref': close * math.exp(side * cfg.tp_mult * b),
                      'sl_ref': close * math.exp(-side * cfg.sl_mult * b),
-                     'rule': (f'touch top {cfg.touch_top:.0%} (14 ngày) + Direction top {cfg.dir_top:.0%} cân bằng 2 phía '
-                              f'(90 ngày); TP {cfg.tp_mult}b, SL {cfg.sl_mult}b, vào {cfg.entry_mode}, '
-                              f'tối đa {cfg.max_positions} lệnh, giữ tối đa {cfg.max_hold_hours}h')},
+                     'rule': (f'touch top {cfg.touch_top:.0%} (14 days) + Direction top {cfg.dir_top:.0%} balanced across both sides '
+                              f'(90 days); TP {cfg.tp_mult}b, SL {cfg.sl_mult}b, entry {cfg.entry_mode}, '
+                              f'max {cfg.max_positions} orders, hold at most {cfg.max_hold_hours}h')},
         'data_quality': quality,
-        'explain': row.get('explain'),            # đóng góp đặc trưng (XGBoost) để giải thích lệnh; None nếu không tính được
+        'explain': row.get('explain'),            # feature contributions (XGBoost) to explain the order; None if not computable
         'model': {'bundle': settings.bundle_path.name, 'bundle_id': bundle_id(bundle), 'strategy': bundle.get('strategy'),
                   'trained_quarter': bundle.get('trained_quarter')},
     }
 
 
 # --------------------------------------------------------------------------- #
-# Lệnh paper (DB <-> strategy_exec)
+# Paper orders (DB <-> strategy_exec)
 # --------------------------------------------------------------------------- #
 TRADE_COLS = ('trade_id', 'signal_id', 'hour_open_ms', 'side', 'status', 'entry_ms', 'entry', 'entry_ref', 'tp', 'sl',
               'risk_frac', 'exit_ms', 'exit_close_ms', 'exit_price', 'r_gross', 'r_net', 'equity_after', 'last_bar_ms')
 
 
 def load_trades(db, source: str, since_hour_ms: int | None = None) -> list[sx.Trade]:
-    """Lệnh đang mở; với since_hour_ms: thêm các lệnh đã thoát ở nến mở lúc >= since_hour_ms (luật danh mục)."""
+    """Open orders; with since_hour_ms: also include orders that exited on a candle opened at >= since_hour_ms (portfolio rule)."""
     if since_hour_ms is None:
         q, args = """SELECT * FROM strategy_trades WHERE source=%s AND status IN ('PENDING','OPEN')
                      ORDER BY hour_open_ms""", (source,)
@@ -352,10 +355,14 @@ def set_state(db, source: str, equity: float, last_entry_hour_ms: int | None):
 
 
 def bars_for(db, start_ms: int, end_ms: int, rest: KlineHistory | None = None, fine: bool = True) -> list[sx.Bar]:
-    """Nến để khớp / theo dõi lệnh trong [start_ms, end_ms): mỗi khoảng 5m đã đóng -> 5 nến 1m nếu đủ (fine), không thì
-    nến 5m. Nến 5m thiếu trong DB lấy từ REST; chỉ xử lý đến khoảng 5m liên tục cuối cùng (không nhảy qua chỗ trống)."""
+    """Candles to fill / track orders in [start_ms, end_ms), in order and without skipping anything.
+    fine=False: closed 5m candles. fine=True: every 1m candle as soon as it has closed. Where a 5m candle exists but some of its
+    minutes do not (after FALLBACK_WAIT_MS), the minutes before the gap are used, then one bar for the rest of the 5m candle;
+    that bar starts after the last minute already processed, so a level touched in the gap is not lost.
+    5m candles missing in the DB are fetched from REST; processing never jumps over a gap."""
+    now = min(end_ms, now_ms())
     start5 = start_ms - start_ms % M5
-    end5 = min(end_ms, now_ms()) // M5 * M5 - M5            # open time của nến 5m đã đóng gần nhất
+    end5 = now // M5 * M5 - M5                              # open time of the most recently closed 5m candle
     f5 = db_candles(db, '5m', start5, end5 + M5)
     if rest is not None and end5 >= start5:
         have = set(f5['open_time_ms'].astype('int64'))
@@ -367,17 +374,35 @@ def bars_for(db, start_ms: int, end_ms: int, rest: KlineHistory | None = None, f
     if len(times):
         cut = np.flatnonzero(times != start5 + M5 * np.arange(len(times)))
         if len(cut):
-            f5 = f5.iloc[:cut[0]]                          # dừng ở chỗ trống đầu tiên
-    one = {int(r.open_time_ms): r for r in db_candles(db, '1m', start5, end5 + M5).itertuples()} if fine else {}
-    bars = []
+            f5 = f5.iloc[:cut[0]]                          # stop at the first gap
+    if not fine:
+        return [sx.Bar(int(r.open_time_ms), int(r.open_time_ms) + M5, r.open, r.high, r.low, r.close) for r in f5.itertuples()]
+    one = {int(r.open_time_ms): sx.Bar(int(r.open_time_ms), int(r.open_time_ms) + M1, r.open, r.high, r.low, r.close)
+           for r in db_candles(db, '1m', start5, now // M1 * M1).itertuples()}
+    bars, t = [], start5
     for r in f5.itertuples():
-        t5 = int(r.open_time_ms)
-        mins = [one.get(t5 + i * M1) for i in range(5)]
-        if fine and all(m is not None for m in mins):
-            bars += [sx.Bar(int(m.open_time_ms), int(m.open_time_ms) + M1, m.open, m.high, m.low, m.close) for m in mins]
-        else:
-            bars.append(sx.Bar(t5, t5 + M5, r.open, r.high, r.low, r.close))
+        t = int(r.open_time_ms)
+        mins = []
+        while len(mins) < 5 and t + len(mins) * M1 in one:
+            mins.append(one[t + len(mins) * M1])
+        bars += mins
+        if len(mins) < 5:
+            if now < t + M5 + FALLBACK_WAIT_MS:
+                return bars                                 # wait for the missing minute
+            opened = mins[-1].c if mins else r.open
+            bars.append(sx.Bar(t + len(mins) * M1, t + M5, opened, r.high, r.low, r.close))
+        t += M5
+    while t in one:                                         # minutes of 5m candles that are not complete / stored yet
+        bars.append(one[t])
+        t += M1
     return bars
+
+
+def sleep_seconds(now: int, poll: float, waiting: bool) -> float:
+    """Pause of the worker loop: short while the data of a closed hour is awaited, and never past 1 s after the next hour."""
+    if waiting:
+        return min(poll, 2)
+    return min(poll, (H1 - now % H1) / 1000 + 1)
 
 
 class Strategy:
@@ -392,10 +417,10 @@ class Strategy:
         self.params = {k: getattr(self.p, k) for k in self.p.__dataclass_fields__}
         now_q = pd.Period(pd.to_datetime(now_ms(), unit='ms'), 'Q')
         if str(now_q) != self.bundle['trained_quarter']:
-            log.warning('bundle train cho %s, quý hiện tại %s: cần train lại (train_strategy_h1.ipynb)',
+            log.warning('bundle trained for %s, current quarter %s: retraining needed (train_strategy_h1.ipynb)',
                         self.bundle['trained_quarter'], now_q)
 
-    # -- tín hiệu mỗi giờ ---------------------------------------------------- #
+    # -- hourly signal ---------------------------------------------------- #
     def pending_hours(self) -> list[int]:
         last_closed = now_ms() // H1 * H1
         row = self.db.execute('SELECT max(event_time_ms) AS t FROM signal_events WHERE source=%s',
@@ -409,9 +434,9 @@ class Strategy:
         ready = hour_readiness(self.db, H, self.s.ts_shift_ms)
         late = now_ms() - H
         if not ready['ready'] and late < self.s.max_wait_ms:
-            return None                                        # chờ dữ liệu
+            return None                                        # waiting for data
         if ready['candles_5m'] < 12 and late < 6 * H1:
-            return None                                        # nến 5m chưa về (collector trễ) -> chờ tiếp
+            return None                                        # 5m candles not in yet (collector lagging) -> keep waiting
         start = H - int(self.s.history_days * 86_400_000)
         start -= start % M5
         c5 = history_5m(self.db, self.rest, start, H)
@@ -425,10 +450,10 @@ class Strategy:
         except ValueError as exc:
             if late < 6 * H1:
                 raise
-            return self.record_missing(H, str(exc))         # giờ không tính được (thiếu dữ liệu lâu) -> bỏ qua
+            return self.record_missing(H, str(exc))         # hour cannot be computed (data missing for a long time) -> skip
         last_pos = pos[pos['open_time_ms'] == H - M5]
         quality = {'ready_on_time': ready['ready'], 'positioning_found': ready['positioning'],
-                   'decided_after_s': round(late / 1000, 1),
+                   'decided_after_s': round(late / 1000, 1), 'compute_s': round((now_ms() - H - late) / 1000, 2),
                    'pos_age_bars': (None if last_pos.empty or pd.isna(last_pos['m_age_bars'].iloc[0])
                                     else float(last_pos['m_age_bars'].iloc[0]))}
         ev = signal_event(row, H, self.bundle, self.s, quality)
@@ -448,7 +473,7 @@ class Strategy:
                                      side=1 if decision['side'] == 'LONG' else -1, b=ev['signal']['b_pct'])
                     decided = now_ms()
                     trade.extra['decided_ms'] = decided
-                    # chỉ khớp bằng nến mở SAU lúc ra quyết định (5m: đúng như backtest, từ nến mở lúc H)
+                    # only fill with candles opened AFTER the decision time (5m: exactly as in the backtest, from the candle opened at H)
                     trade.extra['start_ms'] = (H if self.s.fill_bars == '5m'
                                                else max(H, decided - decided % M1 + (M1 if decided % M1 else 0)))
                     save_trade(self.db, trade, self.s.source, decided, self.params)
@@ -478,7 +503,7 @@ class Strategy:
         ok, why = book.admit(H - H1)
         return ok, (None if ok else why)
 
-    # -- khớp và theo dõi lệnh ----------------------------------------------- #
+    # -- fill and track orders ----------------------------------------------- #
     def manage(self) -> dict:
         stt = get_state(self.db, self.s.source, self.s.start_equity)
         trades = [t for t in load_trades(self.db, self.s.source) if t.is_open]
@@ -486,11 +511,17 @@ class Strategy:
             return {'open': 0, 'filled': 0, 'closed': 0, 'equity': stt['equity']}
         book = sx.Book(self.p, stt['equity'], trades, stt['last_entry_hour_ms'])
         now = now_ms()
-        for t in trades:                                   # giá tham chiếu của limit = open nến mở lúc quyết định
+        waiting = set()
+        for t in trades:                                   # limit reference price = open of the candle opened at decision time
             if t.status == 'PENDING' and 'ref' not in t.extra:
                 f = db_candles(self.db, '5m', t.decision_ms, t.decision_ms + M5)
+                if not len(f):                             # its first minute has the same open and closes sooner
+                    f = db_candles(self.db, '1m', t.decision_ms, t.decision_ms + M1)
                 if len(f):
                     t.extra['ref'] = float(f['open'].iloc[0])
+                elif now < t.decision_ms + REF_WAIT_MS:
+                    waiting.add(t.trade_id)
+        book.active = [t for t in book.active if t.trade_id not in waiting]
 
         def resume(t):
             if t.status == 'PENDING':
@@ -502,6 +533,10 @@ class Strategy:
         for bar in bars_for(self.db, min(resume(t) for t in trades), now, self.rest, fine=self.s.fill_bars == '1m'):
             f, c = book.on_bar(bar)
             for t in f:
+                t.extra['fill_seen_ms'] = now_ms()
+            for t in c:
+                t.extra['exit_seen_ms'] = now_ms()
+            for t in f:
                 if t not in c:
                     save_trade(self.db, t, self.s.source)
                 filled += 1
@@ -512,11 +547,11 @@ class Strategy:
                     set_state(self.db, self.s.source, book.equity, book.last_entry_hour_ms)
                 log.info('strategy-h1 trade %s %s R=%.3f equity=%.4f', t.trade_id[:10], t.status, t.r_net, book.equity)
         for t in trades:
-            if t.status == 'PENDING' and now - t.decision_ms > 60 * M1:      # không có nến để khớp sau 1 giờ -> huỷ
+            if t.status == 'PENDING' and now - t.decision_ms > 60 * M1:      # no candle to fill after 1 hour -> cancel
                 t.status = 'CANCELLED'
                 t.extra['cancel_reason'] = 'no candle to fill after decision'
             if t.is_open or t.status == 'CANCELLED':
-                save_trade(self.db, t, self.s.source)          # lưu tiến độ (last_bar_ms / last_pending_ms)
+                save_trade(self.db, t, self.s.source)          # save progress (last_bar_ms / last_pending_ms)
         return {'open': sum(t.is_open for t in trades), 'filled': filled, 'closed': closed, 'equity': book.equity}
 
 
@@ -528,12 +563,14 @@ def strategy_worker(once: bool = False):
                  strat.bundle.get('trained_quarter'), pd.to_datetime(strat.bundle.get('data_end_ns'), utc=True),
                  strat.bundle.get('direction_blend'), settings.fill_bars, strat.params)
         while True:
+            waiting = False
             try:
                 made = []
                 for H in strat.pending_hours():
                     ev = strat.run_hour(H)
                     if ev is None:
-                        break                                  # chờ dữ liệu giờ này, giữ thứ tự
+                        waiting = True
+                        break                                  # waiting for this hour's data, keep order
                     made.append(ev)
                 m = strat.manage()
                 last = made[-1] if made else None
@@ -548,15 +585,15 @@ def strategy_worker(once: bool = False):
                 log.exception('strategy-h1 cycle failed')
                 if once:
                     raise
-            time.sleep(settings.poll)
+            time.sleep(sleep_seconds(now_ms(), settings.poll, waiting))
 
 
 # --------------------------------------------------------------------------- #
-# Kiểm tra quy ước thời gian của dữ liệu vị thế REST
+# Check the timestamp convention of the REST positioning data
 # --------------------------------------------------------------------------- #
 def check_positioning(day: str | None = None):
-    """So open interest REST (observations) với file ngày của data.binance.vision để tìm độ lệch timestamp.
-    In ra giá trị POSITIONING_TS_SHIFT_MS nên dùng (kỳ vọng 0)."""
+    """Compare REST open interest (observations) with the daily file of data.binance.vision to find the timestamp offset.
+    Prints the POSITIONING_TS_SHIFT_MS value to use (expected 0)."""
     import io
     import zipfile
     day = day or (pd.Timestamp.now(tz='UTC').normalize() - pd.Timedelta(days=2)).strftime('%Y-%m-%d')
@@ -573,14 +610,14 @@ def check_positioning(day: str | None = None):
     rest = pd.DataFrame([{'ts': int(x['data']['source_timestamp_ms']), 'oi': float(x['data']['sumOpenInterest'])}
                          for x in rows])
     if rest.empty:
-        print(f'Không có open interest REST trong DB cho ngày {day} (collector chỉ giữ ~28 ngày).')
+        print(f'No REST open interest in the DB for {day} (the collector only keeps ~28 days).')
         return None
     v = vision.set_index('create_ms')['sum_open_interest']
     best = None
     for shift in (-2 * M5, -M5, 0, M5, 2 * M5):
         match = np.isclose(rest['oi'].to_numpy(), v.reindex(rest['ts'] + shift).to_numpy()).mean()
-        print(f'shift {shift // 60000:+d} phút: khớp {match:.1%}')
+        print(f'shift {shift // 60000:+d} min: match {match:.1%}')
         if best is None or match > best[1]:
             best = (shift, match)
-    print(f'=> POSITIONING_TS_SHIFT_MS={best[0]} (khớp {best[1]:.1%})')
+    print(f'=> POSITIONING_TS_SHIFT_MS={best[0]} (match {best[1]:.1%})')
     return best

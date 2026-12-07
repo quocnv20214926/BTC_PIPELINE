@@ -14,7 +14,7 @@ class Server(unittest.TestCase):
     def test_health_index_trades(self):
         self.assertTrue(self.c.get("/health").json()["ok"])
         self.assertEqual(self.c.get("/").status_code, 200)
-        self.assertEqual(self.c.get("/api/trades").json()[0]["huong"], "LONG")
+        self.assertEqual(self.c.get("/api/trades").json()[0]["side"], "LONG")
 
     def test_explain_and_404(self):
         r = self.c.get("/api/trades/latest/explain").json()
@@ -22,7 +22,7 @@ class Server(unittest.TestCase):
         self.assertEqual(self.c.get("/api/trades/zzzzzz/explain").status_code, 404)
 
     def test_chat_feedback_roundtrip(self):
-        r = self.c.post("/api/chat", json={"question": "hiệu suất tổng?"}).json()
+        r = self.c.post("/api/chat", json={"question": "overall performance?"}).json()
         self.assertIn(r["mode"], ("template", "blocked"))
         self.assertEqual(self.c.post("/api/feedback", json={"qa_id": r["qa_id"], "value": 1}).status_code, 200)
         self.assertEqual(self.c.post("/api/feedback", json={"qa_id": "x", "value": 1}).status_code, 404)
@@ -34,7 +34,7 @@ class Server(unittest.TestCase):
 
 
 class ClientIp(unittest.TestCase):
-    """X-Forwarded-For chỉ được tin khi khai báo số proxy tin cậy; mặc định dùng IP kết nối trực tiếp."""
+    """X-Forwarded-For is only trusted when a number of trusted proxies is declared; by default the direct connection IP is used."""
 
     class Req:
         def __init__(self, xff, host="10.0.0.9"):
@@ -47,7 +47,7 @@ class ClientIp(unittest.TestCase):
 
     def test_trusts_rightmost_hop_added_by_proxy(self):
         from assistant.server import client_ip
-        # kẻ tấn công gửi "6.6.6.6"; proxy nối thêm IP thật -> lấy phần tử do proxy thêm (phải nhất)
+        # an attacker sends "6.6.6.6"; the proxy appends the real IP -> take the element the proxy added (rightmost)
         self.assertEqual(client_ip(self.Req("6.6.6.6, 7.7.7.7"), 1), "7.7.7.7")
         self.assertEqual(client_ip(self.Req("6.6.6.6, 7.7.7.7, 8.8.8.8"), 2), "7.7.7.7")
 

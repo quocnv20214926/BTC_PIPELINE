@@ -11,10 +11,11 @@ Mỗi ngày D lúc 00:00 UTC, LLM đọc thông tin của 7 ngày trước D và
 
 | Model | Vai trò | Bỏ (rò rỉ) | dev | test |
 |---|---|---|---|---|
-| claude-haiku-4-5-20251001 | chính | trước 2025-09-01 | 2025-09-01 → 2025-12-31 | từ 2026-01-01 |
-| claude-haiku-5-5 | đối chiếu | trước 2026-08-01 | — | từ 2026-08-01 |
+| gpt-5.6-luna | **chính** (từ 2026-12-03) | trước 2026-04-01 | 2026-04-01 → 2026-07-31 | từ 2026-08-01 |
+| claude-haiku-4-5-20251001 | kết quả cũ, chỉ chấm lại | trước 2025-09-01 | 2025-09-01 → 2025-12-31 | không chạy |
+| claude-haiku-5-5 | đối chiếu cũ | trước 2026-08-01 | — | từ 2026-08-01 |
 
-Lý do chia như vậy: `check_llm.py` cho thấy Haiku 5.5 nhớ giá BTC năm 2025 với sai số dưới 0.5%, còn Haiku 4.5 thì không nhớ.
+**Chuyển model ngày 2026-12-03.** Theo phiếu mô tả đề tài, LLM của dự án là GPT-5.6 Luna. Mốc kiến thức của model là 16/02/2026, nên bỏ đến hết 03/2026. Mốc chia được chốt trước khi có kết quả nào của Luna. Kết quả Claude (leak và dev, rất kém, đã dừng trước test) được giữ trong `historical_data/llm/` và phải được báo cáo cùng kết quả mới.
 
 ## Các nhánh
 
@@ -33,11 +34,15 @@ Lý do chia như vậy: `check_llm.py` cho thấy Haiku 5.5 nhớ giá BTC năm 
 ## Thứ tự chạy (từ gốc BTC_PIPELINE, đã bật .venv)
 
 ```
-pip install anthropic pyarrow
+pip install openai pyarrow
 python -m unittest discover -s llm_branch/llm -p "test_*.py"
+
+# 0. Kiểm tra khoá và đo rò rỉ (phải chạy trước; nếu model đoán sát giá sau 2026-04-01 thì lùi mốc)
+python llm_branch/llm/check_llm.py
 
 # 1. Xem prompt mẫu và ước lượng token, không gọi API
 python llm_branch/llm/run_llm.py --arm all --split dev --dry-run
+python llm_branch/llm/run_llm.py --arm E1 --split dev --limit 5      # thử 5 ngày
 
 # 2. Giai đoạn dev: chỉnh prompt ở bước này (đổi prompts.PROMPT_VERSION khi sửa prompt)
 python llm_branch/llm/run_llm.py --arm all --split dev
@@ -45,17 +50,11 @@ python llm_branch/llm/run_llm.py --arm E1 --split leak          # E7
 python llm_branch/llm/evaluate.py
 python llm_branch/llm/gate.py --arm E1 --split dev
 
-# 3. Chốt prompt, rồi chạy test MỘT lần
+# 3. Ghi tiêu chí đi tiếp TRƯỚC khi xem dev; đạt thì chốt prompt và chạy test MỘT lần
 python llm_branch/llm/run_llm.py --arm all --split test
 python llm_branch/llm/evaluate.py
 python llm_branch/llm/gate.py --arm E1 --split test
 python llm_branch/llm/gate.py --arm E1 --split test --unclear cap
-
-# 4. Đối chiếu Haiku 5.5 trên đoạn chung từ 2026-08
-python llm_branch/llm/run_llm.py --arm E1 --split test --model claude-haiku-5-5
-python llm_branch/llm/run_llm.py --arm E1 --split leak --model claude-haiku-5-5   # rò rỉ rõ của model mới
-python llm_branch/llm/evaluate.py --model claude-haiku-5-5
-python llm_branch/llm/evaluate.py                                               # in thêm so sánh E1 4.5 với 5.5
 ```
 
 `run_llm.py` có thể chạy lại bất cứ lúc nào: ngày nào đã có kết quả (cùng ngày, cùng lần gọi, cùng prompt) thì bỏ qua. Bị lỗi mạng giữa chừng thì chạy lại đúng lệnh cũ.
@@ -72,7 +71,7 @@ Tất cả nằm trong `historical_data/llm/`:
   - chỉ số theo giai đoạn: accuracy, macro-F1, Brier, tỉ lệ đúng hướng, CI 95% bootstrap theo tuần;
   - so sánh cặp trên cùng ngày;
   - E7 (leak so với test);
-  - so sánh Haiku 4.5 với 5.5.
+  - so sánh với model đối chiếu, nếu đặt `LLM_MODEL_REF`.
 - `eval/<model>/gate_<nhánh>_<giai đoạn>_<unclear>.txt`: backtest XGBoost với luật "LLM ngược chiều thì tối đa 1 lệnh". So với ba mốc: không lọc, oracle (lọc bằng nhãn thật) và 1000 lần placebo (xáo nhận định LLM theo tuần).
 
 ## Lưu ý

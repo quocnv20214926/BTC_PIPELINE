@@ -10,8 +10,8 @@ from .core import INTERVALS
 
 
 def report():
-    # Báo cáo được lấy trực tiếp từ các bảng trạng thái chính để phản ánh số
-    # lượng dữ liệu đã nhận, feature đã tạo, message đang chờ publish và lỗi.
+    # The report is read directly from the main state tables so it reflects the
+    # amount of data received, features built, messages awaiting publish, and errors.
     with connect() as db:
         return {
             'observations': db.execute('SELECT timeframe,kind,count(*) AS count,min(period_start_ms) AS first_start_ms,max(period_end_ms) AS last_end_ms FROM observations GROUP BY timeframe,kind ORDER BY timeframe,kind').fetchall(),
@@ -28,15 +28,15 @@ def report():
 
 
 def export():
-    # Tạo các file JSON nhỏ phục vụ việc kiểm tra nhanh ngoài database hoặc
-    # dùng làm artifact trong môi trường chạy pipeline tự động.
+    # Create small JSON files for quick checks outside the database, or for use
+    # as artifacts in the automated pipeline environment.
     folder = Path('artifacts')
     folder.mkdir(exist_ok=True)
     (folder/'status.json').write_text(json.dumps(report(),indent=2,default=str),encoding='utf-8')
     with connect() as db:
         for tf in INTERVALS:
-            # Chỉ xuất feature mới nhất cho từng timeframe để file artifact
-            # không phình to theo toàn bộ lịch sử dữ liệu.
+            # Export only the latest feature per timeframe so the artifact file
+            # does not grow with the whole data history.
             row = db.execute('SELECT * FROM feature_sets WHERE timeframe=%s ORDER BY window_end_ms DESC LIMIT 1',(tf,)).fetchone()
             if row:
                 (folder/f'feature_set_{tf}.json').write_text(json.dumps(row,indent=2,default=str),encoding='utf-8')
@@ -44,58 +44,58 @@ def export():
 
 
 def main():
-    # CLI là điểm vào duy nhất khi chạy `python -m pipeline`. Import worker
-    # bên trong từng nhánh giúp lệnh status/export không cần tải mọi dependency
-    # của collector hoặc Kafka ngay từ đầu.
+    # The CLI is the single entry point for `python -m pipeline`. Importing workers
+    # inside each branch lets the status/export commands avoid loading every
+    # collector or Kafka dependency up front.
     logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(name)s %(message)s')
-    # httpx log cả URL ở mức INFO; URL Telegram chứa token bot -> không log.
+    # httpx logs the full URL at INFO level; the Telegram URL contains the bot token -> do not log it.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     parser = argparse.ArgumentParser()
     parser.add_argument('command',choices=['init','collect','backfill','write','publish','strategy-h1',
                                            'check-positioning','public-site','telegram','telegram-setup','status','export'])
-    parser.add_argument('--day', help='check-positioning: ngày YYYY-MM-DD (mặc định: 2 ngày trước)')
+    parser.add_argument('--day', help='check-positioning: date YYYY-MM-DD (default: 2 days ago)')
     args = parser.parse_args()
     if args.command == 'init':
-        # Khởi tạo schema PostgreSQL trước, sau đó tạo các topic Kafka cần thiết.
+        # Initialize the PostgreSQL schema first, then create the required Kafka topics.
         init_schema()
         init_topics()
     elif args.command in ('collect','backfill'):
-        # collect chạy liên tục cả REST lẫn WebSocket; backfill chỉ chạy một
-        # chu kỳ REST rồi thoát, phù hợp cho job định kỳ hoặc kiểm tra thủ công.
+        # collect runs REST and WebSocket continuously; backfill runs a single
+        # REST cycle and exits, which suits periodic jobs or manual checks.
         from .collector import run,poll_loop
         asyncio.run(run() if args.command=='collect' else poll_loop(once=True))
     elif args.command == 'write':
-        # Writer đọc raw event từ Kafka và ghi transactionally vào PostgreSQL.
+        # The writer reads raw events from Kafka and writes them transactionally to PostgreSQL.
         from .workers import writer
         writer()
     elif args.command == 'publish':
-        # Publisher phát các thông báo đã được ghi vào outbox sau khi feature
-        # set đã commit thành công trong database.
+        # The publisher emits notifications already written to the outbox after the feature
+        # set has been committed successfully in the database.
         from .workers import publish
         publish()
     elif args.command == 'strategy-h1':
-        # Chiến lược H1 (touch + Direction): tín hiệu mỗi giờ + bộ thực thi lệnh paper (strategy_trades).
+        # H1 strategy (touch + Direction): hourly signal + paper order executor (strategy_trades).
         from .strategy_live import strategy_worker
         strategy_worker()
     elif args.command == 'check-positioning':
-        # So timestamp REST của dữ liệu vị thế với data.binance.vision (quy ước dùng khi train).
+        # Compare REST timestamps of the positioning data with data.binance.vision (the convention used for training).
         from .strategy_live import check_positioning
         check_positioning(args.day)
     elif args.command == 'public-site':
-        # Trang công khai (% tài khoản): ghi artifacts/public + đẩy lên GitHub nếu cấu hình.
+        # Public site (% of account): writes artifacts/public and pushes to GitHub if configured.
         from .public_site import public_worker
         public_worker()
     elif args.command == 'telegram':
-        # Thông báo lệnh paper của strategy-h1 (mở / đóng / bỏ qua) qua Telegram bot.
+        # Telegram bot notifications for strategy-h1 paper orders (open / close / skip).
         from .telegram_bot import telegram_worker
         telegram_worker()
     elif args.command == 'telegram-setup':
-        # Kiểm tra token, in chat id, gửi tin thử.
+        # Check the token, print the chat id, send a test message.
         from .telegram_bot import telegram_setup
         telegram_setup()
     elif args.command == 'status':
-        # In cùng nội dung với report() ra stdout để phù hợp với shell/monitoring.
+        # Print the same content as report() to stdout, suitable for shell/monitoring.
         print(json.dumps(report(),indent=2,default=str))
     elif args.command == 'export':
         export()

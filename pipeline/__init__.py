@@ -1,5 +1,5 @@
-"""Gói thu thập và xử lý dữ liệu thị trường BTCUSDT.
+"""BTCUSDT market data collection and processing package.
 
-Pipeline nhận dữ liệu từ Binance, chuẩn hóa thành event bất biến, lưu vào
-PostgreSQL, sau đó tạo các feature window và phát thông báo qua Kafka.
+The pipeline receives data from Binance, normalizes it into immutable events, stores it in
+PostgreSQL, then builds feature windows and publishes notifications through Kafka.
 """

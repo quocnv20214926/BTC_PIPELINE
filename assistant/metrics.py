@@ -1,4 +1,4 @@
-"""Chỉ số hiệu năng tính bằng code (LLM không tự tính số). Cùng cách tính % tài khoản với trang công khai (public_site.py)."""
+"""Performance metrics computed in code (the LLM never computes numbers). Same %-of-account method as the public page (public_site.py)."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ DAY_MS = 86_400_000
 
 
 def pnl_pct(risk_frac: float, r_net: float, equity_after: float) -> float:
-    """Lãi / lỗ của một lệnh theo % tài khoản tại lúc đóng lệnh."""
+    """Profit / loss of a trade as a % of the account at the time the trade closes."""
     before = equity_after - risk_frac * r_net
     return 100.0 * risk_frac * r_net / before
 
 
 def max_drawdown(values: list[float]) -> float:
-    """Sụt giảm tối đa của đường cộng dồn (đơn vị R)."""
+    """Maximum drawdown of the cumulative curve (in R)."""
     peak = cum = dd = 0.0
     for v in values:
         cum += v
@@ -30,15 +30,15 @@ def closed_sorted(trades: list[dict]) -> list[dict]:
 
 
 def performance(trades: list[dict], start_equity: float = 1.0) -> dict:
-    """Tóm tắt các lệnh ĐÃ ĐÓNG (đã tính phí). Đơn vị R = rủi ro ban đầu của lệnh (1R = khoảng cách tới SL)."""
+    """Summary of CLOSED trades (after fees). R unit = the trade's initial risk (1R = distance to the SL)."""
     cl = closed_sorted(trades)
     n = len(cl)
     if n == 0:
-        return {"lenh_da_dong": 0}
+        return {"closed_trades": 0}
     r = [float(t["r_net"]) for t in cl]
     wins = sum(1 for x in r if x > 0)
     dd_r = max_drawdown(r)
-    eq0 = float(cl[0]["equity_after"]) - float(cl[0]["risk_frac"]) * r[0]       # vốn ngay trước lệnh đóng đầu tiên
+    eq0 = float(cl[0]["equity_after"]) - float(cl[0]["risk_frac"]) * r[0]       # equity just before the first closed trade
     eq_start = eq0 if eq0 > 0 else start_equity
     peak, dd_pct, streak, worst_streak = eq_start, 0.0, 0, 0
     for t, x in zip(cl, r):
@@ -50,15 +50,15 @@ def performance(trades: list[dict], start_equity: float = 1.0) -> dict:
     eq_end = float(cl[-1]["equity_after"])
     by = {k: sum(1 for t in cl if t["status"] == k) for k in CLOSED}
     return {
-        "lenh_da_dong": n, "thang": wins, "thua": n - wins, "ti_le_thang_pct": round(100.0 * wins / n, 1),
-        "tong_R": round(sum(r), 2), "R_tb_moi_lenh": round(sum(r) / n, 3),
-        "sut_giam_toi_da_R": round(dd_r, 2), "R_tren_sut_giam": round(sum(r) / dd_r, 2) if dd_r > 0 else None,
-        "loi_nhuan_pct_tai_khoan": round(100.0 * (eq_end / eq_start - 1), 2),
-        "sut_giam_toi_da_pct_tai_khoan": round(dd_pct, 2),
-        "lenh_tot_nhat_R": round(max(r), 2), "lenh_te_nhat_R": round(min(r), 2),
-        "chuoi_thua_dai_nhat": worst_streak,
-        "theo_ket_qua": by,
-        "tu": iso(cl[0]["exit_close_ms"]), "den": iso(cl[-1]["exit_close_ms"]),
+        "closed_trades": n, "wins": wins, "losses": n - wins, "win_rate_pct": round(100.0 * wins / n, 1),
+        "total_r": round(sum(r), 2), "avg_r_per_trade": round(sum(r) / n, 3),
+        "max_drawdown_r": round(dd_r, 2), "r_over_drawdown": round(sum(r) / dd_r, 2) if dd_r > 0 else None,
+        "return_pct_account": round(100.0 * (eq_end / eq_start - 1), 2),
+        "max_drawdown_pct_account": round(dd_pct, 2),
+        "best_trade_r": round(max(r), 2), "worst_trade_r": round(min(r), 2),
+        "longest_losing_streak": worst_streak,
+        "by_result": by,
+        "from": iso(cl[0]["exit_close_ms"]), "to": iso(cl[-1]["exit_close_ms"]),
     }
 
 
@@ -67,7 +67,7 @@ def iso(ms: int | None) -> str | None:
 
 
 def window(trades: list[dict], since_ms: int | None = None, until_ms: int | None = None) -> list[dict]:
-    """Lệnh đã đóng trong [since_ms, until_ms) theo thời điểm đóng."""
+    """Trades closed within [since_ms, until_ms), by close time."""
     out = []
     for t in closed_sorted(trades):
         x = t["exit_close_ms"]
@@ -77,24 +77,24 @@ def window(trades: list[dict], since_ms: int | None = None, until_ms: int | None
 
 
 def period_bounds(period: str, now_ms: int) -> tuple[int | None, int | None, str]:
-    """period: all | 7d | 30d | 90d | month (tháng này) | ytd (từ đầu năm) | YYYY-MM. Trả (since, until, nhãn)."""
+    """period: all | 7d | 30d | 90d | month (this month) | ytd (year to date) | YYYY-MM. Returns (since, until, label)."""
     p = (period or "all").strip().lower()
     now = datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc)
     if p == "all":
-        return None, None, "toàn bộ thời gian"
+        return None, None, "all time"
     if p.endswith("d") and p[:-1].isdigit():
         d = int(p[:-1])
-        return now_ms - d * DAY_MS, None, f"{d} ngày gần nhất"
+        return now_ms - d * DAY_MS, None, f"last {d} days"
     if p == "month":
         s = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
-        return int(s.timestamp() * 1000), None, f"tháng {now.month}/{now.year}"
+        return int(s.timestamp() * 1000), None, f"month {now.month}/{now.year}"
     if p == "ytd":
         s = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-        return int(s.timestamp() * 1000), None, f"từ đầu năm {now.year}"
+        return int(s.timestamp() * 1000), None, f"year to date {now.year}"
     if len(p) == 7 and p[4] == "-" and p[:4].isdigit() and p[5:].isdigit():
         y, m = int(p[:4]), int(p[5:])
         if 1 <= m <= 12:
             s = datetime(y, m, 1, tzinfo=timezone.utc)
             e = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=timezone.utc)
-            return int(s.timestamp() * 1000), int(e.timestamp() * 1000), f"tháng {m}/{y}"
-    raise ValueError("period phải là all | 7d | 30d | 90d | month | ytd | YYYY-MM")
+            return int(s.timestamp() * 1000), int(e.timestamp() * 1000), f"month {m}/{y}"
+    raise ValueError("period must be all | 7d | 30d | 90d | month | ytd | YYYY-MM")

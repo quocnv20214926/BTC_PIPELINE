@@ -1,25 +1,25 @@
-"""So sánh cách lấy mẫu / gán nhãn: nến H1 (production) với CUSUM, cùng model và cùng quy trình.
+"""Compare the sampling / labeling approach: H1 candles (production) vs CUSUM, with the same model and the same procedure.
 
-Ba nhánh, chạy qua CHÍNH các hàm của model_training/strategy_h1.py (walk-forward, train, hiệu chỉnh, ngưỡng trượt,
-lưới chọn tham số, khoá config, mô phỏng lệnh). Code ở đây chỉ thay dữ liệu đầu vào và vài điểm nối (xem arm_patches):
-  A_time_h1        Production: mỗi giờ 1 mẫu, nhãn 3 lớp chạm ±b trong 8 nến H1, giữ lệnh <= 9h. Mốc so sánh.
-  B_cusum_event_h1 Nến H1 và feature như A, nhưng chỉ giữ các giờ có sự kiện CUSUM (cùng bộ lọc với C) để train, tính
-                   ngưỡng và giao dịch. Nhãn tại mẫu giữ nguyên (8h). -> đo riêng tác dụng của việc LỌC MẪU bằng CUSUM.
-  C_cusum_bar      CUSUM bar (~24 bar/ngày như H1). Feature (cùng code) tính trên CUSUM bar, nhãn 3 lớp chạm ±b trong K
-                   bar tới (K ~ 8h), giữ lệnh tới khi đóng bar thứ K+1 (giống 8 -> 9 nến của A).
-A -> B đổi cách lấy mẫu; B -> C đổi đơn vị bar (feature + nhãn + giữ lệnh theo bar). So C với A là câu hỏi chính,
-B cho biết phần khác biệt đến từ đâu.
+Three arms, run through the SAME functions of model_training/strategy_h1.py (walk-forward, training, calibration, rolling thresholds,
+parameter selection grid, config locking, trade simulation). The code here only swaps the input data and adds a few hook points (see arm_patches):
+  A_time_h1        Production: 1 sample per hour, 3-class label for touching ±b within 8 H1 candles, hold trades <= 9h. The reference.
+  B_cusum_event_h1 H1 candles and features as in A, but only the hours with a CUSUM event (same filter as C) are kept for training, computing
+                   thresholds and trading. The label at each sample is unchanged (8h). -> isolates the effect of FILTERING SAMPLES with CUSUM.
+  C_cusum_bar      CUSUM bars (~24 bars/day like H1). Features (same code) computed on CUSUM bars, 3-class label for touching ±b within the next K
+                   bars (K ~ 8h), hold trades until bar K+1 closes (like 8 -> 9 candles in A).
+A -> B changes the sampling; B -> C changes the bar unit (features + label + holding counted in bars). Comparing C with A is the main question,
+B shows where the difference comes from.
 
-Giữ GIỐNG HỆT giữa các nhánh: dữ liệu và giai đoạn, quý walk-forward, cách chia train / dừng sớm / hiệu chỉnh, model và
-siêu tham số (touch XGBoost, Direction gộp XGBoost + LSTM), seed, trọng số thời gian, cửa sổ ngưỡng trượt theo NGÀY
-(touch 14, Direction 90), lưới tham số, điểm chọn trên dev 2022-2024, số lệnh / năm tối thiểu, phí, luật vào lệnh,
-TP = SL = 1b, danh mục (tối đa lệnh, khoảng cách tối thiểu theo GIỜ), rủi ro 1% / lệnh.
-Không có tham số nào của CUSUM được chọn bằng kết quả giao dịch: ngưỡng hiệu chỉnh bằng mật độ bar trên dữ liệu trước
-2021-07 (xem cusum.py), K suy ra từ thời lượng bar.
+Kept IDENTICAL across arms: data and periods, walk-forward quarters, the train / early-stopping / calibration split, model and
+hyperparameters (touch XGBoost, Direction ensemble of XGBoost + LSTM), seeds, time weighting, rolling threshold windows in DAYS
+(touch 14, Direction 90), parameter grid, selection score on dev 2022-2024, minimum trades / year, fees, entry rule,
+TP = SL = 1b, portfolio (max trades, minimum spacing in HOURS), 1% risk / trade.
+No CUSUM parameter is chosen using trading results: the threshold is calibrated to the bar density on data before
+2021-07 (see cusum.py), and K is derived from the bar duration.
 
-Dùng (từ thư mục gốc BTC_PIPELINE, xem cusum_compare/run_compare.ipynb):
+Usage (from the BTC_PIPELINE root directory, see cusum_compare/run_compare.ipynb):
     import experiment as ex
-    arms = ex.build_arms(mode="full")             # "fast" = Direction chỉ XGBoost (chạy nhanh để thử)
+    arms = ex.build_arms(mode="full")             # "fast" = Direction uses XGBoost only (quick trial run)
     for a in arms.values(): ex.run_arm(a)
     C = ex.compare("full", level=150)
 """
@@ -31,9 +31,8 @@ import math
 import shutil
 import sys
 import time
-import warnings
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -56,30 +55,32 @@ BASE = "A_time_h1"
 OUT_ROOT = "artifacts/cusum_compare"
 PROD_LOCKED = "artifacts/1h_strategy_v2/config_locked.json"
 PROD_FOLDS = "artifacts/1h_strategy_v2/folds"
-LEVELS = (150, 300)                      # số lệnh / năm tối thiểu khi chọn trên dev: 150 = production, 300 = quy tắc chung
+LEVELS = (150, 300)                      # minimum trades / year when selecting on dev: 150 = production, 300 = the general rule
 ARM_DESC = {
-    "A_time_h1": "H1, mọi giờ, nhãn 8 nến H1, giữ <= 9h (production)",
-    "B_cusum_event_h1": "H1, chỉ giờ có sự kiện CUSUM, nhãn 8 nến H1, giữ <= 9h",
-    "C_cusum_bar": "CUSUM bar, nhãn K bar, giữ tới hết bar K+1",
+    "A_time_h1": "H1, every hour, label of 8 H1 candles, hold <= 9h (production)",
+    "B_cusum_event_h1": "H1, only hours with a CUSUM event, label of 8 H1 candles, hold <= 9h",
+    "C_cusum_bar": "CUSUM bars, label of K bars, hold until the end of bar K+1",
 }
+# Column names written by model_training/strategy_h1.py (by_period) -> English names used in this module
+_PROD_COLS = {"trades": "trades", "R/trade": "R/trade", "total R": "total R", "LONG share": "LONG share"}
 _ORIG = {"fold_split": st.fold_split, "BPD": st.BPD, "simulate": st.simulate, "H_NS": nn_models.H_NS,
          "gap_flags": mv2.gap_flags}
 
 
 # --------------------------------------------------------------------------- #
-# Nhánh thí nghiệm
+# Experiment arms
 # --------------------------------------------------------------------------- #
 @dataclass
 class Arm:
     name: str
     mode: str                    # full | fast
     D: st.Data
-    cfg: st.StrategyConfig       # chưa khoá (tham số giao dịch chọn trên dev trong run_arm)
-    mask: np.ndarray | None      # B: hàng (mẫu) được dùng; None = mọi hàng
-    rows_per_day: float          # mật độ mẫu: cỡ tối thiểu của cửa sổ ngưỡng trượt = thr_min_frac * ngày * mật độ
-    hold: str                    # time (giữ <= max_hold_hours) | bars (giữ tới hết bar K+1)
+    cfg: st.StrategyConfig       # not yet locked (trading parameters are chosen on dev in run_arm)
+    mask: np.ndarray | None      # B: rows (samples) in use; None = all rows
+    rows_per_day: float          # sample density: minimum size of the rolling threshold window = thr_min_frac * days * density
+    hold: str                    # time (hold <= max_hold_hours) | bars (hold until the end of bar K+1)
     K: int
-    seq_gap_hours: float = 1.0   # LSTM: chuỗi seq_len hàng phải nằm trong (seq_len - 1) * giá trị này (giờ)
+    seq_gap_hours: float = 1.0   # LSTM: a sequence of seq_len rows must fit within (seq_len - 1) * this value (hours)
     info: dict = field(default_factory=dict)
 
     @property
@@ -88,7 +89,7 @@ class Arm:
 
 
 def base_config(name: str, mode: str) -> st.StrategyConfig:
-    """Config production (mọi trường model giống hệt bundle live), bỏ khoá, thư mục ra riêng cho nhánh."""
+    """Production config (every model field identical to the live bundle), unlocked, with a separate output directory for the arm."""
     d = json.loads(Path(PROD_LOCKED).read_text(encoding="utf-8"))["config"]
     cfg = st.config_from_dict(d)
     cfg = replace(cfg, output_dir=f"{OUT_ROOT}/{name}", locked_from="")
@@ -100,7 +101,7 @@ def base_config(name: str, mode: str) -> st.StrategyConfig:
 
 
 def _copy_prod_folds(cfg: st.StrategyConfig, log=print) -> None:
-    """Nhánh A dùng lại cache fold của production (khoá cache kiểm tra dữ liệu + config, sai thì tự train lại)."""
+    """Arm A reuses the production fold cache (the cache key checks data + config; on a mismatch it retrains automatically)."""
     src, dst = Path(PROD_FOLDS), Path(cfg.output_dir) / "folds"
     if not src.exists():
         return
@@ -111,7 +112,7 @@ def _copy_prod_folds(cfg: st.StrategyConfig, log=print) -> None:
             shutil.copy2(f, dst / f.name)
             n += 1
     if n:
-        log(f"A: chép {n} file cache fold production -> {dst}")
+        log(f"A: copied {n} production fold cache files -> {dst}")
 
 
 def _rows_per_day(ts_ns: np.ndarray, spec: cs.CusumSpec) -> float:
@@ -122,7 +123,7 @@ def _rows_per_day(ts_ns: np.ndarray, spec: cs.CusumSpec) -> float:
 
 @contextmanager
 def _gap_column():
-    """modelv2.gap_flags đọc cột gap_flag (CUSUM bar) thay vì kiểm tra bước thời gian cố định."""
+    """modelv2.gap_flags reads the gap_flag column (CUSUM bars) instead of checking a fixed time step."""
     def gap_flags(df, bar_minutes):
         if "gap_flag" in df.columns:
             return df["gap_flag"].to_numpy(np.int64).copy()
@@ -135,28 +136,28 @@ def _gap_column():
 
 
 def build_cusum_data(D_time: st.Data, cfg: st.StrategyConfig, cb: cs.CusumBars, log=print) -> st.Data:
-    """Data của nhánh C: feature (cùng code production) + nhãn trên CUSUM bar."""
+    """Data of arm C: features (same production code) + labels on CUSUM bars."""
     t0 = time.time()
     bars = cb.bars.drop(columns=["open_time", "close_time", "n5", "first5", "last5"]).copy()
     bars = mv2.attach_funding(bars, pd.read_csv(cfg.funding_csv), st.BAR_MIN)
     with _gap_column():
         ds, X, names = st.build_features(bars, pd.read_csv(cfg.positioning_csv), cfg)
-    log(f"C: {len(bars):,} CUSUM bar, {len(ds.decision_idx):,} mẫu, touch {ds.x.shape[1]} feature, "
-        f"direction {X.shape[1]} feature, {time.time() - t0:.0f}s")
+    log(f"C: {len(bars):,} CUSUM bars, {len(ds.decision_idx):,} samples, touch {ds.x.shape[1]} features, "
+        f"direction {X.shape[1]} features, {time.time() - t0:.0f}s")
     D = st.Data(cfg=cfg, df=bars, d5=D_time.d5, ds=ds, xd=X, dir_names=names)
-    D.bar_last5 = cb.bars["last5"].to_numpy(np.int64)      # chỉ số nến 5m cuối của mỗi bar (để giữ lệnh theo bar)
+    D.bar_last5 = cb.bars["last5"].to_numpy(np.int64)      # index of the last 5m candle of each bar (to hold trades by bars)
     return D
 
 
 def build_arms(mode: str = "full", spec: cs.CusumSpec | None = None, arms=ARMS, log=print) -> dict:
-    """Dựng dữ liệu cho các nhánh. Chạy với thư mục làm việc = gốc BTC_PIPELINE (như train_strategy_h1.ipynb)."""
+    """Build the data for the arms. Run with the working directory = the BTC_PIPELINE root (as in train_strategy_h1.ipynb)."""
     if not Path(PROD_LOCKED).exists():
-        raise RuntimeError(f"không thấy {PROD_LOCKED}: hãy os.chdir về thư mục gốc BTC_PIPELINE")
+        raise RuntimeError(f"{PROD_LOCKED} not found: os.chdir to the BTC_PIPELINE root directory")
     spec = cs.CusumSpec() if spec is None else spec
     cfgA = base_config("A_time_h1", mode)
     D_time = st.build(cfgA, log=log)
     if len(D_time.d5) and not np.array_equal(D_time.d5.index.to_numpy(), np.arange(len(D_time.d5))):
-        raise RuntimeError("d5 phải có chỉ số 0..n-1")
+        raise RuntimeError("d5 must have index 0..n-1")
     cb = cs.build(D_time.d5, spec, log=log)
     out = {}
     if "A_time_h1" in arms:
@@ -170,14 +171,14 @@ def build_arms(mode: str = "full", spec: cs.CusumSpec | None = None, arms=ARMS, 
         DB = st.Data(cfg=cfg, df=D_time.df, d5=D_time.d5, ds=D_time.ds, xd=D_time.xd, dir_names=D_time.dir_names)
         out["B_cusum_event_h1"] = Arm("B_cusum_event_h1", mode, DB, cfg, mask, rpd, "time", cfg.horizon,
                                       info={"cusum": cb.calib, "share_rows": float(mask.mean())})
-        log(f"B: giữ {mask.sum():,} / {len(mask):,} giờ ({mask.mean():.1%}), {rpd:.1f} mẫu / ngày")
+        log(f"B: kept {mask.sum():,} / {len(mask):,} hours ({mask.mean():.1%}), {rpd:.1f} samples / day")
     if "C_cusum_bar" in arms:
         cfg = replace(base_config("C_cusum_bar", mode), horizon_hours=cb.K, max_hold_hours=cb.K + 1)
         DC = build_cusum_data(D_time, cfg, cb, log)
         rpd = _rows_per_day(DC.ds.timestamp_ns, spec)
         out["C_cusum_bar"] = Arm("C_cusum_bar", mode, DC, cfg, None, rpd, "bars", cb.K, seq_gap_hours=4.0,
                                  info={"cusum": cb.calib})
-        log(f"C: {rpd:.1f} mẫu / ngày, nhãn K = {cb.K} bar, LSTM cho phép {cfg_seq(out['C_cusum_bar'])}")
+        log(f"C: {rpd:.1f} samples / day, label K = {cb.K} bars, LSTM allows {cfg_seq(out['C_cusum_bar'])}")
     for a in out.values():
         a.info["cusum_bars"] = cb
     return out
@@ -185,11 +186,11 @@ def build_arms(mode: str = "full", spec: cs.CusumSpec | None = None, arms=ARMS, 
 
 def cfg_seq(a: Arm) -> str:
     L = nn_models.LSTMParams().seq_len
-    return f"chuỗi {L} bar trong <= {(L - 1) * a.seq_gap_hours:.0f}h"
+    return f"a sequence of {L} bars within <= {(L - 1) * a.seq_gap_hours:.0f}h"
 
 
 # --------------------------------------------------------------------------- #
-# Điểm nối vào strategy_h1 (chỉ trong lúc chạy 1 nhánh)
+# Hook points into strategy_h1 (only while running one arm)
 # --------------------------------------------------------------------------- #
 def _masked_fold_split(mask: np.ndarray):
     orig = _ORIG["fold_split"]
@@ -199,14 +200,14 @@ def _masked_fold_split(mask: np.ndarray):
         for k in ("train", "es", "cal", "test", "window"):
             sp[k] = sp[k][mask[sp[k]]]
         if min(len(sp["train"]), len(sp["es"]), len(sp["cal"]), len(sp["test"])) == 0:
-            raise ValueError(f"{q}: thiếu mẫu sau khi lọc CUSUM")
+            raise ValueError(f"{q}: too few samples after the CUSUM filter")
         return sp
     return fold_split
 
 
 @njit(cache=True)
 def _simulate_var(o, h, l, c, start, side, b, tp_mult, sl_mult, maxb, mode, pb_mult, pb_bars, fill_bp, end_idx):
-    """Bản sao strategy_h1._simulate, chỉ khác: thời gian giữ tối đa maxb[j] (nến 5m) riêng từng lệnh."""
+    """Copy of strategy_h1._simulate, differing only in: the maximum holding time maxb[j] (5m candles) is per trade."""
     m = len(start)
     ent = np.full(m, -1, np.int64)
     epx = np.full(m, np.nan)
@@ -271,7 +272,7 @@ def hold_bars_time(D, S, start, cfg) -> np.ndarray:
 
 
 def hold_bars_cusum(D, S, start, cfg, K: int) -> np.ndarray:
-    """Giữ tới khi đóng bar thứ K+1 sau bar tín hiệu (biết ngay lúc bar đó đóng, không nhìn tương lai)."""
+    """Hold until bar K+1 after the signal bar closes (known as soon as that bar closes, no look-ahead)."""
     t = D.ds.decision_idx[S["sample"].to_numpy(np.int64)]
     j = t + K + 1
     last = D.bar_last5
@@ -281,7 +282,7 @@ def hold_bars_cusum(D, S, start, cfg, K: int) -> np.ndarray:
 
 
 def simulate_var(D, rows: pd.DataFrame, cfg, end_ns: int | None = None, hold_fn=hold_bars_time) -> pd.DataFrame:
-    """Như strategy_h1.simulate (từng dòng giống hệt), thời gian giữ lấy từ hold_fn."""
+    """Like strategy_h1.simulate (line for line identical), with the holding time taken from hold_fn."""
     E = st._exec_arrays(D)
     t5 = E["t"]
     dec = rows.t_ns.to_numpy(np.int64) + st.BAR_MIN * st.NS_MIN
@@ -306,10 +307,10 @@ def simulate_var(D, rows: pd.DataFrame, cfg, end_ns: int | None = None, hold_fn=
 
 @contextmanager
 def arm_patches(arm: Arm):
-    """Các điểm nối duy nhất khác production, chỉ có hiệu lực trong khối with:
-    - B: mọi fold chỉ giữ hàng có sự kiện CUSUM (train, dừng sớm, hiệu chỉnh, cửa sổ dự báo / ngưỡng, test);
-    - cỡ tối thiểu cửa sổ ngưỡng trượt theo mật độ mẫu của nhánh (A: 24 / ngày như production);
-    - C: giữ lệnh theo bar; LSTM nhận chuỗi bar dài theo thời gian hơn 1h / bar."""
+    """The only hook points that differ from production, effective only inside the with block:
+    - B: every fold keeps only the rows with a CUSUM event (train, early stopping, calibration, forecast / threshold window, test);
+    - the minimum size of the rolling threshold window follows the arm's sample density (A: 24 / day as in production);
+    - C: trades are held by bars; the LSTM receives bar sequences that span longer than 1h / bar."""
     try:
         if arm.mask is not None:
             st.fold_split = _masked_fold_split(arm.mask)
@@ -326,7 +327,7 @@ def arm_patches(arm: Arm):
 
 
 # --------------------------------------------------------------------------- #
-# Chạy 1 nhánh: dev -> chọn -> khoá -> test (đúng trình tự của train_strategy_h1.ipynb)
+# Run one arm: dev -> select -> lock -> test (the exact sequence of train_strategy_h1.ipynb)
 # --------------------------------------------------------------------------- #
 TRADE_COLS = ["t_ns", "entry_ns", "exit_ns", "side", "b", "sl_pct", "p_touch", "p_up", "maker", "kind", "R_gross", "R",
               "fold", "sample"]
@@ -338,7 +339,7 @@ def _save_json(path: Path, obj) -> None:
 
 
 def _seed_trades(D, P, cfg, phase) -> dict:
-    """{seed | 'ens': lệnh} cùng tham số đã khoá."""
+    """{seed | 'ens': trades} with the same locked parameters."""
     seeds = [c[len("p_touch_s"):] for c in P.columns if c.startswith("p_touch_s")]
     out = {}
     for s in seeds + ["ens"]:
@@ -348,7 +349,7 @@ def _seed_trades(D, P, cfg, phase) -> dict:
 
 
 def test_grid(D, P, cfg, grid=None) -> pd.DataFrame:
-    """THAM KHẢO (không dùng để chọn): mọi ô lưới trên test -> đường R/lệnh theo số lệnh / năm."""
+    """FOR REFERENCE (not used for selection): every grid cell on test -> the R/trade curve by trades / year."""
     grid = dict(st.GRID if grid is None else grid)
     years = tuple(sorted(set(st._dti(P.t_ns[P.is_test]).year)))
     sig = st.make_signals(P, cfg, grid["touch_top"], grid["dir_top"])
@@ -362,15 +363,15 @@ def test_grid(D, P, cfg, grid=None) -> pd.DataFrame:
                     for gp in grid["min_gap_bars"]:
                         T = S[st.select_trades(S, mp, gp)]
                         out.append({"touch_top": tt, "dir_top": dt, "entry_mode": em, "max_positions": mp,
-                                    "min_gap_bars": gp, "lệnh": len(T), "lệnh/năm": len(T) / span_y,
-                                    "R/lệnh": float(T.R.mean()) if len(T) else np.nan, **st._year_stats(T, years)})
+                                    "min_gap_bars": gp, "trades": len(T), "trades/year": len(T) / span_y,
+                                    "R/trade": float(T.R.mean()) if len(T) else np.nan, **st._year_stats(T, years)})
     return pd.DataFrame(out)
 
 
 def run_arm(arm: Arm, levels=LEVELS, frozen: bool = False, log=print) -> dict:
-    """Walk-forward dev, chọn + khoá tham số giao dịch trên dev cho từng mức lệnh / năm, walk-forward test, đánh giá.
-    Như production: chọn tham số trên dự báo dev của Direction XGBoost, đánh giá bằng Direction gộp (mode full).
-    Kết quả ghi ở artifacts/cusum_compare/<nhánh>/<mode>/."""
+    """Walk-forward dev, select + lock the trading parameters on dev for each trades / year level, walk-forward test, evaluate.
+    As in production: parameters are selected on the dev forecasts of the Direction XGBoost and evaluated with the ensemble Direction (mode full).
+    Results are written to artifacts/cusum_compare/<arm>/<mode>/."""
     D, cfg, out = arm.D, arm.cfg, arm.out
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -388,7 +389,7 @@ def run_arm(arm: Arm, levels=LEVELS, frozen: bool = False, log=print) -> dict:
             try:
                 best = st.select_best(G)
             except ValueError:
-                log(f"{arm.name}: không ô nào đạt >= {lvl} lệnh / năm trên dev")
+                log(f"{arm.name}: no cell reaches >= {lvl} trades / year on dev")
                 res["levels"][lvl] = {"locked": None}
                 continue
             locked[lvl] = st.lock_config(c, best, G, path=str(out / f"config_locked_{lvl}.json"))
@@ -400,7 +401,7 @@ def run_arm(arm: Arm, levels=LEVELS, frozen: bool = False, log=print) -> dict:
         if not locked:
             _save_json(out / "run.json", res)
             return res
-        any_cfg = next(iter(locked.values()))           # mọi mức có cùng trường model -> cùng dự báo test
+        any_cfg = next(iter(locked.values()))           # every level has the same model fields -> the same test forecasts
         P_test, R_test = st.walk_forward_blend(D, any_cfg, "test", log=log)
         R_test.to_csv(out / "auc_test.csv", index=False)
         P_test.to_pickle(out / "P_test.pkl")
@@ -417,52 +418,54 @@ def run_arm(arm: Arm, levels=LEVELS, frozen: bool = False, log=print) -> dict:
     res["seconds"] = round(time.time() - t0)
     res["data"] = {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in data_summary(arm).items()}
     _save_json(out / "run.json", res)
-    log(f"{arm.name} ({arm.mode}): xong sau {res['seconds']}s -> {out}")
+    log(f"{arm.name} ({arm.mode}): done in {res['seconds']}s -> {out}")
     return res
 
 
 def eval_with_cell(arm: Arm, cell: dict, level: int) -> pd.DataFrame:
-    """Đánh giá dự báo test của nhánh với tham số giao dịch cho trước (vd ô đã khoá của A): so sánh cùng ô."""
+    """Evaluate the arm's test forecasts with given trading parameters (e.g. A's locked cell): compare on the same cell."""
     out = arm.out
     P = pd.read_pickle(out / "P_test.pkl")
     c = st.load_locked(str(out / f"config_locked_{level}.json"))
     c = replace(c, **cell)
     with arm_patches(arm):
-        return st.seed_table(arm.D, P, c, "test")
+        # the row labels come from model_training/strategy_h1.seed_table -> display names
+        return st.seed_table(arm.D, P, c, "test").rename(
+            index={"std seed": "seed std"})
 
 
 # --------------------------------------------------------------------------- #
-# Báo cáo dữ liệu / nhãn
+# Data / label report
 # --------------------------------------------------------------------------- #
 def data_report(arm: Arm) -> pd.DataFrame:
-    """Theo năm, trên đúng các mẫu nhánh dùng: số mẫu, mẫu / ngày, b, tỉ lệ chạm, cân bằng hướng, thời lượng nhãn."""
+    """By year, on exactly the samples the arm uses: sample count, samples / day, b, touch rate, direction balance, label duration."""
     ds = arm.D.ds
     m = np.ones(len(ds.timestamp_ns), bool) if arm.mask is None else arm.mask
     lab = ds.labels
     dur = (ds.label_end_ns - ds.timestamp_ns) / cs.NS_HOUR
-    T = pd.DataFrame({"năm": pd.to_datetime(ds.timestamp_ns, utc=True).year, "b": ds.barrier_pct * 100,
+    T = pd.DataFrame({"year": pd.to_datetime(ds.timestamp_ns, utc=True).year, "b": ds.barrier_pct * 100,
                       "touch": lab["y_touch"], "up": lab["first"] == 1,
                       "tie": (lab["y_touch"] == 1) & (lab["first"] == 0), "dur": dur, "t": ds.timestamp_ns})[m]
-    g = T.groupby("năm")
+    g = T.groupby("year")
     days = g.t.apply(lambda s: (s.max() - s.min()) / cs.NS_DAY)
     return pd.DataFrame({
-        "mẫu": g.size(), "mẫu/ngày": g.size() / days, "b TB %": g.b.mean(), "tỉ lệ chạm": g.touch.mean(),
-        "lên trước / đã chạm": g.apply(lambda x: x.up.sum() / max(x.touch.sum() - x.tie.sum(), 1)),
-        "chạm 2 mức cùng bar": g.tie.mean(), "nhãn dài TB (h)": g.dur.mean(), "nhãn dài trung vị (h)": g.dur.median(),
-        "nhãn dài p5 (h)": g.dur.quantile(0.05), "nhãn dài p95 (h)": g.dur.quantile(0.95),
+        "samples": g.size(), "samples/day": g.size() / days, "b mean %": g.b.mean(), "touch rate": g.touch.mean(),
+        "up first / touched": g.apply(lambda x: x.up.sum() / max(x.touch.sum() - x.tie.sum(), 1)),
+        "both levels in same bar": g.tie.mean(), "label length mean (h)": g.dur.mean(), "label length median (h)": g.dur.median(),
+        "label length p5 (h)": g.dur.quantile(0.05), "label length p95 (h)": g.dur.quantile(0.95),
     }).round(4)
 
 
 def data_summary(arm: Arm) -> dict:
     R = data_report(arm)
     return {"desc": ARM_DESC[arm.name], "rows_per_day_calib": arm.rows_per_day, "K": arm.K, "hold": arm.hold,
-            "samples": int(R["mẫu"].sum()), "b_mean_pct": float((R["b TB %"] * R["mẫu"]).sum() / R["mẫu"].sum()),
-            "label_hours_mean": float((R["nhãn dài TB (h)"] * R["mẫu"]).sum() / R["mẫu"].sum()),
+            "samples": int(R["samples"].sum()), "b_mean_pct": float((R["b mean %"] * R["samples"]).sum() / R["samples"].sum()),
+            "label_hours_mean": float((R["label length mean (h)"] * R["samples"]).sum() / R["samples"].sum()),
             "cusum": {k: v for k, v in arm.info.get("cusum", {}).items() if k != "spec"}}
 
 
 # --------------------------------------------------------------------------- #
-# So sánh các nhánh (đọc kết quả đã ghi -> chạy lại được mà không train lại)
+# Compare the arms (reads the saved results -> can be rerun without retraining)
 # --------------------------------------------------------------------------- #
 def _arm_dir(name: str, mode: str) -> Path:
     return Path(OUT_ROOT) / name / mode
@@ -480,12 +483,12 @@ def _r_per_trade(T: dict) -> dict:
 def seed_stats(T: dict) -> dict:
     r = _r_per_trade(T)
     single = np.array([v for k, v in r.items() if k != "ens"])
-    return {"R/lệnh ens": r["ens"], "TB seed": float(np.nanmean(single)), "std seed": float(np.nanstd(single, ddof=1)),
-            "seed tệ nhất": float(np.nanmin(single)), "seed tốt nhất": float(np.nanmax(single))}
+    return {"R/trade ens": r["ens"], "seed mean": float(np.nanmean(single)), "seed std": float(np.nanstd(single, ddof=1)),
+            "worst seed": float(np.nanmin(single)), "best seed": float(np.nanmax(single))}
 
 
 def _daily(T: pd.DataFrame, days: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(tổng R, số lệnh) theo ngày tín hiệu (UTC) trên lưới ngày days."""
+    """(total R, trade count) by signal day (UTC) on the day grid `days`."""
     d = (T.t_ns.to_numpy(np.int64) // cs.NS_DAY)
     k = np.searchsorted(days, d)
     sR, n = np.zeros(len(days)), np.zeros(len(days))
@@ -495,7 +498,7 @@ def _daily(T: pd.DataFrame, days: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _block_weights(n_days: int, block: int, n_boot: int, rng) -> np.ndarray:
-    """Moving block bootstrap: số lần mỗi ngày được chọn (n_boot x n_days)."""
+    """Moving block bootstrap: the number of times each day is drawn (n_boot x n_days)."""
     nb = math.ceil(n_days / block)
     W = np.zeros((n_boot, n_days))
     starts = rng.integers(0, n_days - block + 1, size=(n_boot, nb))
@@ -507,8 +510,8 @@ def _block_weights(n_days: int, block: int, n_boot: int, rng) -> np.ndarray:
 
 
 def paired_bootstrap(TA: dict, TB: dict, block_days: int = 20, n_boot: int = 5000, seed: int = 0) -> dict:
-    """Khác biệt R/lệnh (B - A), bootstrap theo khối NGÀY LỊCH chung (cả hai nhánh lấy cùng các ngày) -> giữ tương quan
-    theo chế độ thị trường. Thống kê: R/lệnh ensemble và TB R/lệnh các seed."""
+    """Difference in R/trade (B - A), bootstrapped over shared CALENDAR-DAY blocks (both arms draw the same days) -> preserves the correlation
+    through market regimes. Statistics: ensemble R/trade and the mean R/trade of the seeds."""
     allT = [t for T in (TA, TB) for t in T.values() if len(t)]
     d0 = min(int(t.t_ns.min()) for t in allT) // cs.NS_DAY
     d1 = max(int(t.t_ns.max()) for t in allT) // cs.NS_DAY
@@ -525,46 +528,46 @@ def paired_bootstrap(TA: dict, TB: dict, block_days: int = 20, n_boot: int = 500
     eA, mA = stat(TA)
     eB, mB = stat(TB)
     out = {}
-    for nm, a, b in (("R/lệnh ens", eA, eB), ("TB seed", mA, mB)):
+    for nm, a, b in (("R/trade ens", eA, eB), ("seed mean", mA, mB)):
         d = b - a
-        out[nm] = {"chênh (B-A)": float(np.mean(d)), "CI 2.5%": float(np.quantile(d, 0.025)),
-                   "CI 97.5%": float(np.quantile(d, 0.975)), "P(chênh > 0)": float((d > 0).mean())}
+        out[nm] = {"diff (B-A)": float(np.mean(d)), "CI 2.5%": float(np.quantile(d, 0.025)),
+                   "CI 97.5%": float(np.quantile(d, 0.975)), "P(diff > 0)": float((d > 0).mean())}
     return out
 
 
 def verdict(sA: dict, sB: dict) -> dict:
-    """Tiêu chí đặt trước (README): tốt hơn = TB seed tăng VÀ seed tệ nhất tăng. std seed giảm là điều kiện phụ."""
-    better = sB["TB seed"] > sA["TB seed"] and sB["seed tệ nhất"] > sA["seed tệ nhất"]
-    worse = sB["TB seed"] < sA["TB seed"] and sB["seed tệ nhất"] < sA["seed tệ nhất"]
-    return {"tốt hơn mốc": bool(better), "kém hơn mốc": bool(worse),
-            "std seed hẹp hơn": bool(sB["std seed"] < sA["std seed"])}
+    """Pre-set criterion (README): better = seed mean rises AND the worst seed rises. A lower seed std is a secondary condition."""
+    better = sB["seed mean"] > sA["seed mean"] and sB["worst seed"] > sA["worst seed"]
+    worse = sB["seed mean"] < sA["seed mean"] and sB["worst seed"] < sA["worst seed"]
+    return {"better than reference": bool(better), "worse than reference": bool(worse),
+            "narrower seed std": bool(sB["seed std"] < sA["seed std"])}
 
 
 def compare(mode: str = "full", level: int = 150, arms=ARMS, base: str = BASE, block_days: int = 20,
             n_boot: int = 5000) -> dict:
-    """Bảng so sánh trên TEST với config khoá trên dev (mức level lệnh / năm)."""
+    """Comparison table on TEST with the config locked on dev (level = trades / year)."""
     rows, boot, years, quarters = [], {}, {}, {}
     T = {a: load_trades(a, mode, level) for a in arms}
     for a in arms:
         d = _arm_dir(a, mode)
         if T[a] is None:
-            rows.append({"nhánh": a, "mô tả": ARM_DESC[a], "ghi chú": "chưa có kết quả / không ô nào hợp lệ"})
+            rows.append({"arm": a, "description": ARM_DESC[a], "note": "no results yet / no valid cell"})
             continue
         run = json.loads((d / "run.json").read_text(encoding="utf-8"))
         lv = run["levels"][str(level)]
         sm = lv["test"]
         n_years = (T[a]["ens"].t_ns.max() - T[a]["ens"].t_ns.min()) / (365.25 * cs.NS_DAY)
-        rows.append({"nhánh": a, "mô tả": ARM_DESC[a], "ô khoá (dev)": lv["locked"],
-                     "mẫu": run["data"]["samples"], "b TB %": run["data"]["b_mean_pct"],
-                     "nhãn TB (h)": run["data"]["label_hours_mean"],
-                     "lệnh": sm["trades"], "lệnh/năm": sm["trades"] / max(n_years, 1e-9), **seed_stats(T[a]),
-                     "thắng": sm["win_rate"], "DD R": sm["max_dd_R"], "DD %": sm.get("max_dd_pct"),
-                     "lãi % vốn": (sm.get("equity_multiple", np.nan) - 1) * 100, "quý âm": sm["negative_quarters"],
-                     "tỉ lệ LONG": sm["long_share"], "hết giờ": sm["timeout_share"],
-                     "R/lệnh dev (ens)": lv["dev"]["R_per_trade"]})
-        years[a] = pd.read_csv(d / f"test_{level}" / "by_year.csv", index_col=0)
-        quarters[a] = pd.read_csv(d / f"test_{level}" / "by_quarter.csv", index_col=0)
-    S = pd.DataFrame(rows).set_index("nhánh")
+        rows.append({"arm": a, "description": ARM_DESC[a], "locked cell (dev)": lv["locked"],
+                     "samples": run["data"]["samples"], "b mean %": run["data"]["b_mean_pct"],
+                     "label mean (h)": run["data"]["label_hours_mean"],
+                     "trades": sm["trades"], "trades/year": sm["trades"] / max(n_years, 1e-9), **seed_stats(T[a]),
+                     "win rate": sm["win_rate"], "DD R": sm["max_dd_R"], "DD %": sm.get("max_dd_pct"),
+                     "return % of equity": (sm.get("equity_multiple", np.nan) - 1) * 100, "negative quarters": sm["negative_quarters"],
+                     "LONG share": sm["long_share"], "timeouts": sm["timeout_share"],
+                     "R/trade dev (ens)": lv["dev"]["R_per_trade"]})
+        years[a] = pd.read_csv(d / f"test_{level}" / "by_year.csv", index_col=0).rename(columns=_PROD_COLS)
+        quarters[a] = pd.read_csv(d / f"test_{level}" / "by_quarter.csv", index_col=0).rename(columns=_PROD_COLS)
+    S = pd.DataFrame(rows).set_index("arm")
     V = {}
     if T.get(base) is not None:
         sA = seed_stats(T[base])
@@ -572,14 +575,14 @@ def compare(mode: str = "full", level: int = 150, arms=ARMS, base: str = BASE, b
             if a != base and T[a] is not None:
                 V[a] = verdict(sA, seed_stats(T[a]))
                 boot[a] = paired_bootstrap(T[base], T[a], block_days, n_boot)
-    by_year = pd.concat({a: y[["lệnh", "R/lệnh", "tổng R", "tỉ lệ LONG"]] for a, y in years.items()}, axis=1)
-    by_q = pd.concat({a: q[["lệnh", "R/lệnh"]] for a, q in quarters.items()}, axis=1)
+    by_year = pd.concat({a: y[["trades", "R/trade", "total R", "LONG share"]] for a, y in years.items()}, axis=1)
+    by_q = pd.concat({a: q[["trades", "R/trade"]] for a, q in quarters.items()}, axis=1)
     return {"summary": S, "verdict": pd.DataFrame(V).T, "bootstrap": boot, "by_year": by_year, "by_quarter": by_q,
             "daily_corr": daily_corr(T)}
 
 
 def daily_corr(T: dict) -> pd.DataFrame:
-    """Tương quan tổng R theo ngày giữa các nhánh (lệnh ensemble): cao = các nhánh bắt cùng cơ hội."""
+    """Correlation of daily total R between arms (ensemble trades): high = the arms capture the same opportunities."""
     S = {}
     for a, t in T.items():
         if t is not None and len(t["ens"]):
@@ -593,8 +596,8 @@ def bootstrap_table(boot: dict) -> pd.DataFrame:
 
 
 def auc_table(mode: str = "full", arms=ARMS) -> pd.DataFrame:
-    """AUC TB các quý test theo nhánh và model. Lưu ý: mỗi nhánh đo trên mẫu của chính nó (A mọi giờ, B giờ có sự kiện,
-    C CUSUM bar), nên AUC chỉ để chẩn đoán; tiêu chí so sánh là kết quả giao dịch."""
+    """Mean AUC over the test quarters by arm and model. Note: each arm is measured on its own samples (A every hour, B event hours,
+    C CUSUM bars), so AUC is for diagnostics only; the comparison criterion is the trading result."""
     rows = []
     for a in arms:
         f = _arm_dir(a, mode) / "auc_test.csv"
@@ -604,24 +607,24 @@ def auc_table(mode: str = "full", arms=ARMS) -> pd.DataFrame:
         if "model" not in R:
             R["model"] = "xgb"
         for m, g in R.groupby("model"):
-            rows.append({"nhánh": a, "model": m, "quý": len(g), "AUC touch": g["AUC touch"].mean(),
-                         "AUC direction (đã chạm)": g["AUC direction (đã chạm)"].mean(),
-                         "AUC touch của Direction": g["AUC touch của Direction"].mean()})
+            rows.append({"arm": a, "model": m, "quarters": len(g), "AUC touch": g["AUC touch"].mean(),
+                         "AUC direction (touched)": g["AUC direction (touched)"].mean(),      # column name as written by model_training/strategy_h1.py
+                         "AUC touch of Direction": g["AUC touch of Direction"].mean()})   # column name as written by model_training/strategy_h1.py
     return pd.DataFrame(rows).round(4)
 
 
 def check_reproduction(mode: str = "full", level: int = 150) -> pd.DataFrame:
-    """Nhánh A chạy lại toàn bộ quy trình production từ đầu: ô khoá và kết quả test phải trùng production
-    (artifacts/1h_strategy_v2). Trùng = bộ khung so sánh không làm sai lệch mốc. Chỉ có nghĩa ở mode full, level 150."""
+    """Arm A reruns the entire production procedure from scratch: the locked cell and the test results must match production
+    (artifacts/1h_strategy_v2). A match = the comparison framework does not distort the reference. Only meaningful in mode full, level 150."""
     prod_cfg = json.loads(Path(PROD_LOCKED).read_text(encoding="utf-8"))
     prod_sum = json.loads((Path(PROD_LOCKED).parent / "test_walkforward" / "summary.json").read_text(encoding="utf-8"))["summary"]
     d = _arm_dir(BASE, mode)
     run = json.loads((d / "run.json").read_text(encoding="utf-8"))["levels"][str(level)]
-    rows = [{"mục": f"ô khoá: {a}", "production": prod_cfg["config"][a], "A chạy lại": run["locked"][a]} for a in st.GRID]
+    rows = [{"item": f"locked cell: {a}", "production": prod_cfg["config"][a], "A rerun": run["locked"][a]} for a in st.GRID]
     for k in ("trades", "R_per_trade", "total_R", "win_rate", "max_dd_R"):
-        rows.append({"mục": f"test: {k}", "production": prod_sum.get(k), "A chạy lại": run["test"].get(k)})
+        rows.append({"item": f"test: {k}", "production": prod_sum.get(k), "A rerun": run["test"].get(k)})
     R = pd.DataFrame(rows)
-    R["trùng"] = [(_close(a, b)) for a, b in zip(R["production"], R["A chạy lại"])]
+    R["match"] = [(_close(a, b)) for a, b in zip(R["production"], R["A rerun"])]
     return R
 
 

@@ -15,8 +15,8 @@ log = logging.getLogger(__name__)
 
 
 def writer(stop_after=None):
-    # Writer là consumer duy nhất chịu trách nhiệm biến raw Kafka event thành
-    # dữ liệu PostgreSQL đã validate và tạo feature window mới.
+    # The writer is the only consumer responsible for turning raw Kafka events into
+    # validated PostgreSQL data and creating new feature windows.
     consumer = Consumer({'bootstrap.servers':bootstrap(),'group.id':'market-writer',
         'auto.offset.reset':'earliest','enable.auto.commit':False,'max.poll.interval.ms':300000})
     consumer.subscribe([RAW])
@@ -24,36 +24,36 @@ def writer(stop_after=None):
     try:
         with connect() as db:
             while stop_after is None or time.monotonic() - started < stop_after:
-                # Consume theo batch giảm overhead transaction nhưng vẫn giới
-                # hạn số message để thời gian xử lý không vượt poll interval.
+                # Consuming in batches reduces transaction overhead while still
+                # limiting the number of messages so processing time does not exceed the poll interval.
                 messages = consumer.consume(num_messages=200,timeout=1)
                 if not messages:
-                    # Heartbeat idle giúp phân biệt worker đang sống với worker
-                    # bị treo trong khi Kafka tạm thời không có message.
+                    # An idle heartbeat distinguishes a live worker from one
+                    # that is hung while Kafka temporarily has no messages.
                     heartbeat(db,'writer',{'state':'idle'})
                     continue
                 for m in messages:
                     if m.error():
-                        # Lỗi transport của Kafka không nên bị coi là dữ liệu
-                        # xấu; ném exception để process dừng và được khởi động lại.
+                        # A Kafka transport error should not be treated as bad
+                        # data; raise an exception so the process stops and is restarted.
                         raise RuntimeError(str(m.error()))
                 inserted = 0
                 with db.transaction():
                     for m in messages:
-                        # Offset được ghi trước khi xử lý để chống xử lý lặp khi
-                        # consumer restart hoặc commit offset chưa kịp hoàn tất.
+                        # The offset is recorded before processing to prevent duplicate processing when the
+                        # consumer restarts or the offset commit has not finished.
                         offset_key = (m.topic(),m.partition(),m.offset())
                         fresh = db.execute('INSERT INTO processed_offsets(topic,partition_id,offset_id) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING RETURNING offset_id', offset_key).fetchone()
                         if not fresh:
                             continue
                         try:
-                            # Parse và validate trước khi chạm vào bảng nghiệp vụ;
-                            # message hỏng được chuyển sang issue và DLQ.
+                            # Parse and validate before touching the business tables;
+                            # a corrupt message is turned into an issue and sent to the DLQ.
                             e = json.loads(m.value())
                             validate(e)
                         except (ValueError,KeyError,TypeError,InvalidOperation) as exc:
-                            # DLQ giữ payload/error đủ để điều tra mà không làm
-                            # hỏng cả batch hợp lệ còn lại.
+                            # The DLQ keeps enough payload/error to investigate without
+                            # breaking the rest of the valid batch.
                             key = ':'.join(map(str,offset_key))
                             details = {'source_topic':m.topic(),'partition':m.partition(),'offset':m.offset(),
                                        'error':str(exc),'raw':m.value().decode('utf-8',errors='replace')}
@@ -62,12 +62,12 @@ def writer(stop_after=None):
                                        (DLQ,INSTRUMENT,'dlq:'+key,Jsonb(details)))
                             continue
                         inserted += save_event(db,e)
-                    # Chỉ rebuild window khi batch có observation mới; điều này
-                    # tránh quét lại toàn bộ dữ liệu khi batch chỉ chứa duplicate.
+                    # Only rebuild windows when the batch has new observations; this
+                    # avoids rescanning all data when the batch contains only duplicates.
                     windows = build_windows(db,int(os.getenv('LOOKBACK','60'))) if inserted else 0
                     heartbeat(db,'writer',{'state':'ok','batch':len(messages),'inserted':inserted,'feature_sets_created':windows})
-                # DB transaction đã thành công; nếu crash trước commit offset thì
-                # batch sẽ replay nhưng processed_offsets/save_event sẽ idempotent.
+                # The DB transaction succeeded; if a crash happens before the offset commit, the
+                # batch will replay but processed_offsets/save_event are idempotent.
                 consumer.commit(asynchronous=False)
                 log.info('writer messages=%s inserted=%s windows=%s',len(messages),inserted,windows)
     finally:
@@ -75,27 +75,27 @@ def writer(stop_after=None):
 
 
 def publish(once=False):
-    # Publisher đọc transactional outbox thay vì gửi trực tiếp trong writer.
-    # Đây là ranh giới giúp DB commit và việc phát Kafka có thể retry độc lập.
+    # The publisher reads the transactional outbox instead of sending directly in the writer.
+    # This boundary lets the DB commit and the Kafka publish be retried independently.
     sender = Sender()
     with connect() as db:
         while True:
             with db.transaction():
-                # SKIP LOCKED cho phép nhiều publisher cùng chạy mà không chờ
-                # nhau trên các row đã được worker khác giữ lock.
+                # SKIP LOCKED lets several publishers run together without waiting
+                # on each other for rows already locked by another worker.
                 rows = db.execute('SELECT * FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED').fetchall()
                 for row in rows:
                     sender.send(row['topic'],row['message_key'],row['payload'])
                 sender.flush()
                 for row in rows:
-                    # Chỉ đánh dấu published sau flush thành công; nếu flush lỗi
-                    # transaction rollback và lần chạy sau sẽ thử lại.
+                    # Only mark as published after a successful flush; if the flush fails the
+                    # transaction rolls back and the next run will retry.
                     db.execute('UPDATE outbox SET published_at=now() WHERE id=%s',(row['id'],))
                 heartbeat(db,'publisher',{'state':'ok','published_batch':len(rows)})
             if rows:
                 log.info('published %s outbox messages',len(rows))
             if once and not rows:
-                # Chế độ once kết thúc khi queue đã rỗng, phù hợp cho job batch.
+                # Once mode ends when the queue is empty, suitable for batch jobs.
                 return
-            # Poll ngắn để giảm độ trễ mà không tạo vòng lặp bận khi outbox rỗng.
+            # Short poll to reduce latency without creating a busy loop when the outbox is empty.
             time.sleep(1)

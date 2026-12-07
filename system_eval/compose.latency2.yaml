@@ -1,0 +1,7 @@
+# Second isolated stack: the changed code (project btc-latency2).
+services:
+  init: {image: "btc-market-pipeline:latency2"}
+  collector: {image: "btc-market-pipeline:latency2"}
+  writer: {image: "btc-market-pipeline:latency2"}
+  publisher: {image: "btc-market-pipeline:latency2"}
+  strategy-h1: {image: "btc-market-pipeline:latency2"}

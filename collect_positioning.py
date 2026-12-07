@@ -1,8 +1,8 @@
-"""Tải dữ liệu vị thế lịch sử từ data.binance.vision và dựng lại bảng train BTCUSDT_positioning_5m.csv.
+"""Download historical positioning data from data.binance.vision and rebuild the BTCUSDT_positioning_5m.csv training table.
 
-Binance REST chỉ giữ ~30 ngày open interest / long-short ratio, nên dữ liệu dài hạn để TRAIN lấy từ file ngày của
-data.binance.vision (cùng nguồn đã dùng để dựng bảng hiện tại). Live không cần script này: collector ghi REST vào
-PostgreSQL và pipeline/strategy_live.py dựng bảng bằng cùng hàm model_training/positioning_data.align.
+The Binance REST API only keeps ~30 days of open interest / long-short ratio, so long-horizon TRAIN data comes from the daily files on
+data.binance.vision (the same source used to build the current table). Live does not need this script: the collector writes REST data into
+PostgreSQL and pipeline/strategy_live.py builds the table with the same function, model_training/positioning_data.align.
 
   historical_data/BTCUSDT_metrics_5m.csv   create_time, sum_open_interest, sum_open_interest_value,
                                            count_toptrader_long_short_ratio, sum_toptrader_long_short_ratio,
@@ -10,13 +10,13 @@ PostgreSQL và pipeline/strategy_live.py dựng bảng bằng cùng hàm model_t
   historical_data/BTCUSDT_premium_5m.csv   open_time, open, high, low, close, volume, close_time, quote_volume,
                                            count, taker_buy_volume, taker_buy_quote_volume, date
 
-Chỉ tải các ngày còn thiếu (sau ngày cuối trong file) đến hôm qua (UTC); ngày chưa được công bố (404) bỏ qua.
-Sau đó gọi positioning_data để dựng lại historical_data/BTCUSDT_positioning_5m.csv trên lưới nến 5m
-(chạy collect_historical.py --timeframes 5m trước để có nến mới nhất).
+Only downloads the missing days (after the last day in the file) up to yesterday (UTC); days not yet published (404) are skipped.
+Then calls positioning_data to rebuild historical_data/BTCUSDT_positioning_5m.csv on the 5m candle grid
+(run collect_historical.py --timeframes 5m first to get the latest candles).
 
-Dùng:
-  python collect_positioning.py                 # cập nhật hai file nguồn + dựng lại bảng vị thế
-  python collect_positioning.py --no-rebuild    # chỉ tải
+Usage:
+  python collect_positioning.py                 # update the two source files + rebuild the positioning table
+  python collect_positioning.py --no-rebuild    # download only
 """
 import argparse
 import csv
@@ -61,7 +61,7 @@ def read_zip_csv(blob):
         text = z.open(z.namelist()[0]).read().decode('utf-8')
     rows = list(csv.reader(io.StringIO(text)))
     if rows and not rows[0][0].replace('-', '').replace(':', '').replace(' ', '').isdigit():
-        rows = rows[1:]                                   # bỏ dòng tiêu đề (file mới có header)
+        rows = rows[1:]                                   # drop the header row (newer files have a header)
     return rows
 
 
@@ -98,16 +98,16 @@ def update(kind, until):
             url = f'{VISION}/premiumIndexKlines/BTCUSDT/5m/BTCUSDT-5m-{ds}.zip'
         blob = download(url)
         if blob is None:
-            print(f'{kind} {ds}: chưa có trên data.binance.vision, dừng', flush=True)
+            print(f'{kind} {ds}: not yet available on data.binance.vision, stopping', flush=True)
             break
         rows = read_zip_csv(blob)
-        if kind == 'metrics':                             # create_time, symbol, ... -> bỏ cột symbol
+        if kind == 'metrics':                             # create_time, symbol, ... -> drop the symbol column
             out = [[r[0], *r[2:8], ds] for r in rows]
         else:
             out = [[*r[:11], ds] for r in rows]
         append(path, METRIC_FIELDS if kind == 'metrics' else PREMIUM_FIELDS, out)
         added += len(out)
-        print(f'{kind} {ds}: +{len(out)} dòng', flush=True)
+        print(f'{kind} {ds}: +{len(out)} rows', flush=True)
         d += timedelta(days=1)
         time.sleep(0.2)
     return added
@@ -115,13 +115,13 @@ def update(kind, until):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--until', help='ngày cuối (YYYY-MM-DD, UTC); mặc định hôm qua')
+    ap.add_argument('--until', help='last day (YYYY-MM-DD, UTC); defaults to yesterday')
     ap.add_argument('--no-rebuild', action='store_true')
     a = ap.parse_args()
     FOLDER.mkdir(exist_ok=True)
     until = date.fromisoformat(a.until) if a.until else datetime.now(timezone.utc).date() - timedelta(days=1)
     for kind in ('metrics', 'premium'):
-        print(kind, ': thêm', update(kind, until), 'dòng')
+        print(kind, ': added', update(kind, until), 'rows')
     if not a.no_rebuild:
         sys.path.insert(0, str(Path(__file__).resolve().parent / 'model_training'))
         import pandas as pd
@@ -130,7 +130,7 @@ def main():
         out = pdm.align(pdm.vision_metrics(pd.read_csv(METRICS)), pdm.vision_premium(pd.read_csv(PREMIUM)),
                         k['open_time_ms'], ref_close=k.set_index('open_time_ms')['close'])
         out.to_csv(FOLDER / 'BTCUSDT_positioning_5m.csv', index=False)
-        print('BTCUSDT_positioning_5m.csv:', len(out), 'dòng')
+        print('BTCUSDT_positioning_5m.csv:', len(out), 'rows')
 
 
 if __name__ == '__main__':

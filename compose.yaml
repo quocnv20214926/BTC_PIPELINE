@@ -5,11 +5,11 @@ x-app: &app
   environment: &env
     DATABASE_URL: postgresql://pipeline:${POSTGRES_PASSWORD:?Create .env first}@postgres:5432/market
     KAFKA_BOOTSTRAP: kafka:9092
-    BACKFILL_DAYS: ${BACKFILL_DAYS:-28}   # tối đa: Binance chỉ giữ ~30 ngày open interest / ratio
+    BACKFILL_DAYS: ${BACKFILL_DAYS:-28}   # maximum: Binance only keeps ~30 days of open interest / ratio
     TZ: UTC
     LOOKBACK: ${LOOKBACK:-60}
-    BUILD_FEATURE_SETS: ${BUILD_FEATURE_SETS:-1}   # 0 = không dựng bảng feature_sets (strategy-h1 không dùng)
-    FEATURE_SETS_DAYS: ${FEATURE_SETS_DAYS:-3}      # chỉ dựng cửa sổ trong N ngày gần nhất
+    BUILD_FEATURE_SETS: ${BUILD_FEATURE_SETS:-0}   # 0 = do not build the legacy feature_sets table (strategy-h1 reads observations directly)
+    FEATURE_SETS_DAYS: ${FEATURE_SETS_DAYS:-3}      # only build windows within the last N days
     POLL_SECONDS: ${POLL_SECONDS:-60}
   volumes:
     - ./artifacts:/app/artifacts
@@ -96,18 +96,19 @@ services:
     <<: *app
     environment:
       <<: *env
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}      # trống -> chế độ mẫu, không gọi LLM
-      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-${LLM_MODEL:-claude-haiku-5-5}}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}            # empty -> template mode, no LLM calls
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-gpt-5.6-luna}
+      ASSISTANT_REASONING_EFFORT: ${ASSISTANT_REASONING_EFFORT:-low}
       ASSISTANT_DAILY_TOKENS: ${ASSISTANT_DAILY_TOKENS:-400000}
       ASSISTANT_PORT: "8001"
-      ASSISTANT_TRUSTED_PROXIES: ${ASSISTANT_TRUSTED_PROXIES:-0}   # 1 nếu đứng sau Tailscale Funnel / 1 reverse proxy; 0 = không tin X-Forwarded-For
-      ASSISTANT_ACCOUNT_USDT: ${ASSISTANT_ACCOUNT_USDT:-10000}   # tài khoản giả định, chỉ để quy đổi khối lượng ra BTC
+      ASSISTANT_TRUSTED_PROXIES: ${ASSISTANT_TRUSTED_PROXIES:-0}   # 1 if behind Tailscale Funnel / 1 reverse proxy; 0 = do not trust X-Forwarded-For
+      ASSISTANT_ACCOUNT_USDT: ${ASSISTANT_ACCOUNT_USDT:-10000}   # assumed account, used only to convert position size to BTC
       ASSISTANT_PAPER_SINCE: ${PUBLIC_SINCE:-}
     volumes:
       - ./artifacts:/app/artifacts:ro
       - ./historical_data/BTCUSDT_5m_all.csv:/app/historical_data/BTCUSDT_5m_all.csv:ro
     ports:
-      - "127.0.0.1:8001:8001"                          # chỉ localhost; mở ra ngoài bằng Tailscale Funnel
+      - "127.0.0.1:8001:8001"                          # localhost only; expose externally via Tailscale Funnel
     command: [ python, -m, assistant ]
   public-site:
     <<: *app
@@ -128,9 +129,8 @@ services:
       <<: *env
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-      # cố định (không đọc .env) để biến cũ của model v3 trong .env không ghi đè
-      TELEGRAM_SOURCE: strategy_h1_v2
-      TELEGRAM_HEALTH_SERVICE: strategy-h1
+      TELEGRAM_SOURCE: ${TELEGRAM_SOURCE:-strategy_h1_v2}
+      TELEGRAM_HEALTH_SERVICE: ${TELEGRAM_HEALTH_SERVICE:-strategy-h1}
       TELEGRAM_MAX_SIGNAL_AGE_MIN: ${TELEGRAM_MAX_SIGNAL_AGE_MIN:-90}
       TELEGRAM_NOTIFY_SKIPPED: ${TELEGRAM_NOTIFY_SKIPPED:-true}
       TELEGRAM_UTC_OFFSET_HOURS: ${TELEGRAM_UTC_OFFSET_HOURS:-7}

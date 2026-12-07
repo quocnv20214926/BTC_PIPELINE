@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BTCUSDT · Paper trading</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -66,28 +66,28 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acl);outline-of
 @media(max-width:560px){.cols{grid-template-columns:1fr}.sg{grid-template-columns:1fr}.two{grid-template-columns:1fr}}
 </style></head><body>
 <header><div class="t"><b>BTCUSDT</b><span style="color:var(--mu);font-size:12.5px">Perpetual · touch_direction_h1_v2</span></div>
-<div class="hs"><span>Giá <b id="hp">–</b></span><span>Vốn paper <b id="he">–</b></span><span>Vị thế mở <b id="hx">–</b></span><span>Paper từ <b id="hs">–</b></span><span>Cập nhật <b id="hu">–</b></span></div></header>
+<div class="hs"><span>Price <b id="hp">–</b></span><span>Paper equity <b id="he">–</b></span><span>Open exposure <b id="hx">–</b></span><span>Paper since <b id="hs">–</b></span><span>Updated <b id="hu">–</b></span></div></header>
 <main>
-<section><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span class="lb">Tín hiệu của bot</span><span style="font-size:12px;color:var(--mu)">Lý do do LLM giải thích; số liệu được đối chiếu tự động</span></div><div class="sg" id="sg"></div></section>
+<section><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span class="lb">Bot signals</span><span style="font-size:12px;color:var(--mu)">Reasons are explained by an LLM; the figures are checked automatically</span></div><div class="sg" id="sg"></div></section>
 <section class="card"><div class="bar"><div class="tabs" id="tabs"></div>
-<div class="leg"><span><span style="color:var(--up)">▲</span> Vào LONG</span><span><span style="color:var(--dn)">▼</span> Vào SHORT</span><span><span style="color:var(--up)">●</span> Thoát TP</span><span><span style="color:var(--dn)">○</span> Thoát SL</span><span><span style="color:var(--am)">◆</span> Hết giờ</span><span><i style="display:inline-block;width:10px;height:10px;background:rgba(38,166,154,.45);vertical-align:-1px"></i> vùng TP <i style="display:inline-block;width:10px;height:10px;background:rgba(239,83,80,.45);vertical-align:-1px"></i> vùng SL</span></div></div>
+<div class="leg"><span><span style="color:var(--up)">▲</span> Enter LONG</span><span><span style="color:var(--dn)">▼</span> Enter SHORT</span><span><span style="color:var(--up)">●</span> Exit at TP</span><span><span style="color:var(--dn)">○</span> Exit at SL</span><span><span style="color:var(--am)">◆</span> Timed out</span><span><i style="display:inline-block;width:10px;height:10px;background:rgba(38,166,154,.45);vertical-align:-1px"></i> TP zone <i style="display:inline-block;width:10px;height:10px;background:rgba(239,83,80,.45);vertical-align:-1px"></i> SL zone</span></div></div>
 <div class="kp" id="kp"></div>
-<div class="bar2"><div class="seg" id="tfs" role="group" aria-label="Khung thời gian"></div><button class="ghost" id="rs">Toàn cảnh</button>
-<label class="chk"><input type="checkbox" id="only"> Chỉ hiện lệnh đang chọn</label><label class="chk"><input type="checkbox" id="auto" checked> Tự đổi khung khi zoom</label><span class="hint">Cuộn chuột để phóng to · kéo để di chuyển · bấm vào lệnh để xem rõ · giờ UTC</span></div>
+<div class="bar2"><div class="seg" id="tfs" role="group" aria-label="Timeframe"></div><button class="ghost" id="rs">Fit all</button>
+<label class="chk"><input type="checkbox" id="only"> Show selected trade only</label><label class="chk"><input type="checkbox" id="auto" checked> Auto-switch timeframe on zoom</label><span class="hint">Scroll to zoom · drag to pan · click a trade to focus · times in UTC</span></div>
 <div class="pl">
-<div><div class="cw" id="wp"><div class="ov" id="ovp"></div><div id="cp" style="height:440px"></div><div class="tip" id="tip"></div><div class="msg" id="mp">Đang tải…</div></div></div>
-<div><div class="ph"><b>Lệnh trong vùng đang xem</b> <span id="tln"></span></div><div class="tl"><table><thead><tr><th>Vào (UTC)</th><th>Hướng</th><th style="text-align:right">Giá vào</th><th style="text-align:right">Giá thoát</th><th>Kết quả</th><th style="text-align:right">R</th><th style="text-align:right">≈ % vốn</th></tr></thead><tbody id="tb"></tbody></table></div></div>
-<div><div class="ph"><b>Lợi nhuận tích luỹ (% tài khoản)</b> <span>· nét đứt: đỉnh vốn</span></div><div class="cw" id="we"><div id="ce" style="height:160px"></div></div></div>
-<div class="two"><div><div class="ph"><b>Sụt giảm (drawdown)</b> <span>· tối đa <b class="m" id="mx"></b></span></div><div class="cw" id="wd"><div id="cd" style="height:130px"></div></div></div>
-<div><div class="ph"><b>Lợi nhuận / sụt giảm luỹ kế</b> <span>· hiện tại <b class="m" id="rd"></b></span></div><div class="cw" id="wr"><div id="cr" style="height:130px"></div></div></div></div>
-<div class="note"><span>Paper: phí maker 0.02% / taker 0.05%, rủi ro 1% vốn mỗi lệnh (1R ≈ 1% tài khoản), lãi kép. Backtest: cấu hình đã khoá, dữ liệu quá khứ (gồm giai đoạn gần đây ngoài mẫu).</span><span>Kết quả quá khứ không bảo đảm tương lai. Không phải lời khuyên đầu tư.</span></div>
-<div class="attr">Biểu đồ: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></div>
+<div><div class="cw" id="wp"><div class="ov" id="ovp"></div><div id="cp" style="height:440px"></div><div class="tip" id="tip"></div><div class="msg" id="mp">Loading…</div></div></div>
+<div><div class="ph"><b>Trades in the visible range</b> <span id="tln"></span></div><div class="tl"><table><thead><tr><th>Entry (UTC)</th><th>Side</th><th style="text-align:right">Entry price</th><th style="text-align:right">Exit price</th><th>Result</th><th style="text-align:right">R</th><th style="text-align:right">≈ % equity</th></tr></thead><tbody id="tb"></tbody></table></div></div>
+<div><div class="ph"><b>Cumulative return (% of account)</b> <span>· dashed: equity peak</span></div><div class="cw" id="we"><div id="ce" style="height:160px"></div></div></div>
+<div class="two"><div><div class="ph"><b>Drawdown</b> <span>· maximum <b class="m" id="mx"></b></span></div><div class="cw" id="wd"><div id="cd" style="height:130px"></div></div></div>
+<div><div class="ph"><b>Cumulative return / drawdown</b> <span>· current <b class="m" id="rd"></b></span></div><div class="cw" id="wr"><div id="cr" style="height:130px"></div></div></div></div>
+<div class="note"><span>Paper: maker fee 0.02% / taker fee 0.05%, 1% of equity risked per trade (1R ≈ 1% of the account), compounded. Backtest: locked configuration on historical data (including the recent out-of-sample period).</span><span>Past results do not guarantee future results. Not investment advice.</span></div>
+<div class="attr">Charts: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></div>
 </div></section></main>
-<button id="fab" aria-label="Mở trợ lý chat"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
-<aside id="chat" role="dialog" aria-label="Trợ lý chat"><div class="chh"><div class="s"><b style="color:#fff">Trợ lý</b><small id="cm">Chỉ đọc dữ liệu hệ thống · không cần đăng nhập</small></div><button class="ghost" id="cx" aria-label="Đóng chat" style="width:30px;height:30px;display:grid;place-items:center;padding:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+<button id="fab" aria-label="Open chat assistant"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
+<aside id="chat" role="dialog" aria-label="Chat assistant"><div class="chh"><div class="s"><b style="color:#fff">Assistant</b><small id="cm">Read-only access to system data · no login required</small></div><button class="ghost" id="cx" aria-label="Close chat" style="width:30px;height:30px;display:grid;place-items:center;padding:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
 <div id="log"></div><div class="sug" id="sug"></div>
-<form id="cf"><input id="q" maxlength="2000" autocomplete="off" aria-label="Câu hỏi" placeholder="Hỏi về lệnh, hiệu suất, chiến lược"><button>Gửi</button></form>
-<div style="padding:0 12px 10px;font-size:11.5px;color:var(--mu)">Không dự đoán giá, không hứa lợi nhuận.</div></aside>
+<form id="cf"><input id="q" maxlength="2000" autocomplete="off" aria-label="Question" placeholder="Ask about trades, performance, the strategy"><button>Send</button></form>
+<div style="padding:0 12px 10px;font-size:11.5px;color:var(--mu)">No price predictions, no promised profits.</div></aside>
 <script src="/static/lightweight-charts.js"></script>
 <script>
 const $=s=>document.querySelector(s),NS="http://www.w3.org/2000/svg";
@@ -97,24 +97,24 @@ const f=(x,d=2)=>x==null||!isFinite(x)?"–":Number(x).toFixed(d),n0=x=>x==null?
 const sg=x=>x>0?"+":"";const dt=ms=>new Date(ms).toISOString().slice(0,16).replace("T"," ");
 const J=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u+" "+r.status);return r.json()};
 const COL={LONG:"#26a69a",SHORT:"#ef5350"};
-async function overview(){try{const o=await J("/api/overview");$("#hp").textContent=n0(o.price);$("#he").textContent=f(o.equity,3);$("#hx").textContent=o.open_exposure_pct==null?"–":f(o.open_exposure_pct,0)+"% vốn";$("#hs").textContent=o.paper_since_ms?dt(o.paper_since_ms).slice(0,10):"–";$("#hu").textContent=o.price_ms?dt(o.price_ms)+" UTC":"–"}catch(e){}}
+async function overview(){try{const o=await J("/api/overview");$("#hp").textContent=n0(o.price);$("#he").textContent=f(o.equity,3);$("#hx").textContent=o.open_exposure_pct==null?"–":f(o.open_exposure_pct,0)+"% equity";$("#hs").textContent=o.paper_since_ms?dt(o.paper_since_ms).slice(0,10):"–";$("#hu").textContent=o.price_ms?dt(o.price_ms)+" UTC":"–"}catch(e){}}
 function row(a,b,c){const r=el("div","row");r.append(el("span",null,a));const v=el("b","m",b);if(c)v.style.color=c;r.append(v);return r}
-async function signals(){const box=$("#sg");let data;try{data=await J("/api/signals?limit=3")}catch(e){box.textContent="Không tải được tín hiệu.";return}
- box.replaceChildren();if(!data.length){box.append(el("div","card","Chưa có tín hiệu."));box.lastChild.style.padding="14px"}
+async function signals(){const box=$("#sg");let data;try{data=await J("/api/signals?limit=3")}catch(e){box.textContent="Could not load signals.";return}
+ box.replaceChildren();if(!data.length){box.append(el("div","card","No signals yet."));box.lastChild.style.padding="14px"}
  data.forEach(s=>{const c=el("div","card"),h=el("div","ch");const b=el("span","badge",s.side);b.style.background=COL[s.side];h.append(b,el("span",null,s.status_text),el("span","m",s.signal_time+" UTC"));h.children[1].style.flex="1";c.append(h);
  const g=el("div","cols"),l=el("div"),r=el("div");
- l.append(row("Xác suất chạm",s.p_touch==null?"–":f(s.p_touch*100,0)+"%"),row("Xác suất lên",s.p_up==null?"–":f(s.p_up*100,0)+"%"),row("Rủi ro (tới SL)",f(s.risk_pct,0)+"% vốn"),row("Vị thế",s.position_pct_equity==null?"–":f(s.position_pct_equity,0)+"% vốn"));
- r.append(row("Khối lượng",s.volume_btc==null?"–":f(s.volume_btc,4)+" BTC"),row("Giá vào"+(s.maker?" (maker)":""),n0(s.entry)),row("TP",n0(s.tp)+(s.tp_pct?" (+"+f(s.tp_pct*100,1)+"%)":""),"#26a69a"),row("SL",n0(s.sl)+(s.sl_pct?" (−"+f(s.sl_pct*100,1)+"%)":""),"#ef5350"));
- g.append(l,r);c.append(g);const w=el("div","why");w.append(el("div","lb","Lý do · "+(s.why_mode==="llm"?"LLM, đã đối chiếu số":"mẫu, không dùng LLM")),el("p",null,s.why));
- const ft=el("div","foot"),res=s.r_net!=null?sg(s.r_net)+f(s.r_net)+"R"+(s.pnl_pct!=null?" · "+sg(s.pnl_pct)+f(s.pnl_pct)+"% vốn":""):(s.notional_usd?"≈ $"+n0(s.notional_usd)+" · TP:SL = 1:1":"TP:SL = 1:1");
- ft.append(el("span","m",res));const bt=el("button","ghost","Đặc trưng đóng góp");ft.append(bt);w.append(ft);
+ l.append(row("Touch probability",s.p_touch==null?"–":f(s.p_touch*100,0)+"%"),row("Up probability",s.p_up==null?"–":f(s.p_up*100,0)+"%"),row("Risk (to SL)",f(s.risk_pct,0)+"% equity"),row("Position",s.position_pct_equity==null?"–":f(s.position_pct_equity,0)+"% equity"));
+ r.append(row("Size",s.volume_btc==null?"–":f(s.volume_btc,4)+" BTC"),row("Entry price"+(s.maker?" (maker)":""),n0(s.entry)),row("TP",n0(s.tp)+(s.tp_pct?" (+"+f(s.tp_pct*100,1)+"%)":""),"#26a69a"),row("SL",n0(s.sl)+(s.sl_pct?" (−"+f(s.sl_pct*100,1)+"%)":""),"#ef5350"));
+ g.append(l,r);c.append(g);const w=el("div","why");w.append(el("div","lb","Reason · "+(s.why_mode==="llm"?"LLM, figures checked":"template, no LLM")),el("p",null,s.why));
+ const ft=el("div","foot"),res=s.r_net!=null?sg(s.r_net)+f(s.r_net)+"R"+(s.pnl_pct!=null?" · "+sg(s.pnl_pct)+f(s.pnl_pct)+"% equity":""):(s.notional_usd?"≈ $"+n0(s.notional_usd)+" · TP:SL = 1:1":"TP:SL = 1:1");
+ ft.append(el("span","m",res));const bt=el("button","ghost","Contributing features");ft.append(bt);w.append(ft);
  const fe=el("div","feat");fe.hidden=true;const gz=s.features;
- if(gz&&gz.cham&&gz.cham.length){fe.append(el("div","lb","Xác suất chạm (XGBoost)"));gz.cham.forEach(t=>{const d=el("div");d.append(el("span",null,t.dac_trung+" — "+t.y_nghia),el("b","m",(t.dong_gop>0?"+":"")+f(t.dong_gop,2)));fe.append(d)});
-  fe.append(el("div","lb","Hướng (XGBoost)"));(gz.huong||[]).forEach(t=>{const d=el("div");d.append(el("span",null,t.dac_trung+" — "+t.y_nghia),el("b","m",(t.dong_gop>0?"+":"")+f(t.dong_gop,2)));fe.append(d)});fe.append(el("div",null,"Chỉ phần XGBoost; LSTM (50% hướng) không phân rã được. Đây là liên hệ của mô hình, không phải nhân quả."));fe.lastChild.style.color="var(--mu)"}
- else fe.append(el("div",null,"Chưa có dữ liệu đặc trưng cho lệnh này."));
+ if(gz&&gz.touch&&gz.touch.length){fe.append(el("div","lb","Touch probability (XGBoost)"));gz.touch.forEach(t=>{const d=el("div");d.append(el("span",null,t.feature+" — "+t.meaning),el("b","m",(t.contribution>0?"+":"")+f(t.contribution,2)));fe.append(d)});
+  fe.append(el("div","lb","Direction (XGBoost)"));(gz.direction||[]).forEach(t=>{const d=el("div");d.append(el("span",null,t.feature+" — "+t.meaning),el("b","m",(t.contribution>0?"+":"")+f(t.contribution,2)));fe.append(d)});fe.append(el("div",null,"XGBoost part only; the LSTM (50% of the direction signal) cannot be decomposed. This is an association inside the model, not causation."));fe.lastChild.style.color="var(--mu)"}
+ else fe.append(el("div",null,"No feature data for this trade yet."));
  bt.onclick=()=>{fe.hidden=!fe.hidden};w.append(fe);c.append(w);box.append(c)})}
-// ================= Đồ thị (TradingView Lightweight Charts) =================
-let TAB="paper";const TABS=[["paper","Paper trade"],["90","Backtest 90 ngày"],["180","Backtest 180 ngày"],["360","Backtest 360 ngày"]];
+// ================= Charts (TradingView Lightweight Charts) =================
+let TAB="paper";const TABS=[["paper","Paper trade"],["90","Backtest 90 days"],["180","Backtest 180 days"],["360","Backtest 360 days"]];
 const TFS=[["5m",300],["15m",900],["1h",3600],["4h",14400],["1d",86400]],TFSEC=Object.fromEntries(TFS);
 const RM=matchMedia("(prefers-reduced-motion:reduce)").matches,LW=window.LightweightCharts;
 let TF="1h",DATA=null,times=[],SEL=null,HOV=null,ONLY=false,CH={},boxes=null,lastFetch=null,busy=false,animating=false,syncing=false,viewTimer=null;
@@ -124,7 +124,7 @@ function tabs(){const t=$("#tabs");t.replaceChildren();TABS.forEach(([id,l])=>{c
 function tfBar(){const b=$("#tfs");b.replaceChildren();TFS.forEach(([id])=>{const x=el("button",null,id==="1d"?"1D":id);x.setAttribute("aria-pressed",id===TF);x.onclick=()=>setTf(id);b.append(x)})}
 const tfFor=span=>{for(const [id,s] of TFS)if(span/(s*1000)<=700)return id;return "1d"};
 const sr=(a,w,m)=>Math.min(Math.max(a,w),m);
-// ---- hộp TP/SL (primitive vẽ sau lưng nến) ----
+// ---- TP/SL boxes (primitive drawn behind the candles) ----
 class Boxes{
  constructor(){this.rects=[];this.alpha=1;this._v={zOrder:()=>"bottom",renderer:()=>({draw:t=>this.draw(t)})}}
  attached(p){this.chart=p.chart;this.series=p.series;this.req=p.requestUpdate}
@@ -176,7 +176,7 @@ function initCharts(){
  CH.r=LW.createChart($("#cr"),chartOpts({slave:true}));
  CH.rS=CH.r.addSeries(LW.LineSeries,{color:"#f0b429",lineWidth:2,priceFormat:{type:"custom",formatter:v=>v.toFixed(2),minMove:.01},priceLineVisible:false});
  CH.rS.createPriceLine({price:0,color:"#363c4e",lineWidth:1,axisLabelVisible:false});
- CH.p.timeScale().subscribeVisibleLogicalRangeChange(lr=>{if(!lr)return;[CH.e,CH.d,CH.r].forEach(o=>o.timeScale().setVisibleLogicalRange(lr));clearTimeout(viewTimer);viewTimer=setTimeout(onView,220)});   // một chiều: giá -> các panel
+ CH.p.timeScale().subscribeVisibleLogicalRangeChange(lr=>{if(!lr)return;[CH.e,CH.d,CH.r].forEach(o=>o.timeScale().setVisibleLogicalRange(lr));clearTimeout(viewTimer);viewTimer=setTimeout(onView,220)});   // one-way: price -> panels
  CH.p.subscribeCrosshairMove(onCross);
  CH.p.subscribeClick(p=>{if(!p.point)return;const h=boxes.hit(p.point.x,p.point.y);selectTrade(h,h!=null)});
  [["cp",CH.p],["ce",CH.e],["cd",CH.d],["cr",CH.r]].forEach(([id,c])=>{const n=$("#"+id);n.addEventListener("wheel",e=>onWheel(e,c,n),{passive:false});n.addEventListener("pointerdown",()=>{ZT=null});
@@ -187,24 +187,24 @@ function initCharts(){
  $("#rs").onclick=resetView;$("#only").onchange=e=>{ONLY=e.target.checked;boxes.req()};
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SEL!=null)selectTrade(null,false)});
 }
-// ---- zoom mượt: gom các nấc cuộn thành một đích rồi nội suy theo thời gian thực ----
+// ---- smooth zoom: collect wheel ticks into a single target, then interpolate in real time ----
 let ZT=null,ZR=0,ZL=0,AUTO=true;
 function zoomLoop(){if(ZR)return;ZL=performance.now();const step=now=>{const dt=Math.min(now-ZL,50);ZL=now;ZR=0;if(!ZT)return;const ts=CH.p.timeScale(),c=ts.getVisibleLogicalRange();if(!c){ZT=null;return}
   const k=RM?1:1-Math.exp(-dt/70),span=ZT.to-ZT.from;let f=c.from+(ZT.from-c.from)*k,t=c.to+(ZT.to-c.to)*k;
   if(Math.abs(ZT.from-f)<span*.0007&&Math.abs(ZT.to-t)<span*.0007){f=ZT.from;t=ZT.to;ZT=null}
   ts.setVisibleLogicalRange({from:f,to:t});if(ZT)ZR=requestAnimationFrame(step)};ZR=requestAnimationFrame(step)}
-let gMode=null,gT=0;     // một cử chỉ touchpad = một chế độ (zoom hoặc kéo ngang), khóa đến khi ngừng >150 ms: tránh nhảy qua lại khi vuốt chéo
+let gMode=null,gT=0;     // one touchpad gesture = one mode (zoom or horizontal pan), locked until idle for >150 ms: avoids flip-flopping on diagonal swipes
 function onWheel(ev,chart,box){ev.preventDefault();if(!times.length||animating||busy)return;const ts=chart.timeScale(),cur=ZT||CH.p.timeScale().getVisibleLogicalRange();if(!cur)return;
  const span=cur.to-cur.from,w=Math.max(ts.width(),1),now=performance.now();
  if(now-gT>150)gMode=null;gT=now;
  if(gMode==null)gMode=ev.ctrlKey?"zoom":(Math.abs(ev.deltaX)>Math.abs(ev.deltaY)*1.2?"pan":"zoom");
  if(gMode==="pan"){const sh=(ev.deltaMode===1?ev.deltaX*33:ev.deltaX)/w*span;const nr={from:cur.from+sh,to:cur.to+sh};
-  if(ZT)ZT=nr;else CH.p.timeScale().setVisibleLogicalRange(nr);return}                                  // kéo ngang: bám tay, không làm trễ
+  if(ZT)ZT=nr;else CH.p.timeScale().setVisibleLogicalRange(nr);return}                                  // horizontal pan: follows the hand, no lag
  const raw=ev.deltaMode===1?ev.deltaY*33:ev.deltaY,mouse=ev.deltaMode===1||(Math.abs(raw)>=100&&raw%100===0)||(Math.abs(raw)>=120&&raw%120===0);
- const dy=ev.ctrlKey?Math.max(-30,Math.min(30,raw)):Math.max(-240,Math.min(240,raw)),sens=ev.ctrlKey?.012:mouse?.0017:.0011;      // pinch / touchpad / chuột có độ nhạy riêng
+ const dy=ev.ctrlKey?Math.max(-30,Math.min(30,raw)):Math.max(-240,Math.min(240,raw)),sens=ev.ctrlKey?.012:mouse?.0017:.0011;      // pinch / touchpad / mouse each have their own sensitivity
  const k=Math.exp(dy*sens),x=ev.clientX-box.getBoundingClientRect().left,fr=Math.min(Math.max(x/w,0),1),an=cur.from+fr*span;
  const ns=Math.min(Math.max(span*k,6),Math.max(times.length*2,60)),nf=an-fr*ns;ZT={from:nf,to:nf+ns};zoomLoop()}
-// ---- dữ liệu lên đồ thị ----
+// ---- data onto the chart ----
 function ff(pts,T,init,fn){fn=fn||(v=>v);const st=TFSEC[TF]*1000;let j=0,cur=init;const o=[];for(const t of T){const end=t*1000+st-1;while(j<pts.length&&pts[j][0]<=end){cur=fn(pts[j][1]);j++}o.push(cur==null?{time:t}:{time:t,value:cur})}return o}
 function applyData(cs){times=cs.map(c=>c.time);CH.cs.setData(cs);const P=DATA.curve.pct;let pk=0;
  CH.eS.setData(ff(P.points,times,0));CH.eP.setData(ff(P.points.map(([t,v])=>[t,pk=Math.max(pk,v)]),times,0));
@@ -216,19 +216,19 @@ function setViewMs(a,b){if(!times.length)return;syncing=false;try{CH.p.timeScale
 function tween(a0,b0,a1,b1,ms){return new Promise(res=>{if(RM||!ms){setViewMs(a1,b1);return res()}const t0=performance.now();animating=true;
  const step=now=>{const k=Math.min((now-t0)/ms,1),e=ease(k);setViewMs(a0+(a1-a0)*e,b0+(b1-b0)*e);if(k<1)requestAnimationFrame(step);else{animating=false;res()}};requestAnimationFrame(step)})}
 function fadeBoxes(){if(RM){boxes.alpha=1;boxes.req();return}boxes.alpha=0;const t0=performance.now();const s=now=>{const k=Math.min((now-t0)/450,1);boxes.alpha=ease(k);boxes.req();if(k<1)requestAnimationFrame(s)};requestAnimationFrame(s)}
-async function reload(tf,a,b,quiet,keep){ // nạp nến [a-w, b+w] ở khung tf rồi đặt vùng xem = [a,b]; keep: giữ vùng người dùng đang xem lúc dữ liệu về
+async function reload(tf,a,b,quiet,keep){ // load candles [a-w, b+w] at timeframe tf, then set the visible range to [a,b]; keep: preserve the range the user is viewing when the data arrives
  busy=true;const w=b-a;if(!quiet)$("#mp").classList.remove("off");
  try{const cs=await fetchCandles(tf,a-w,b+w);
   if(keep){const v=viewMs(),st=TFSEC[TF];if(v){a=v.a;b=v.b}if(ZT){ZT={a:(times[0]+ZT.from*st)*1000,b:(times[0]+ZT.to*st)*1000}}}
-  const cpe=$("#cp");cpe.style.transition="none";cpe.style.opacity="0";      // che vài khung hình: thư viện tạm giữ vùng xem cũ (theo chỉ số) khi dữ liệu đổi
+  const cpe=$("#cp");cpe.style.transition="none";cpe.style.opacity="0";      // hide for a few frames: the library temporarily keeps the old visible range (by index) when the data changes
   TF=tf;lastFetch={tf,a:a-w,b:b+w};applyData(cs);tfBar();if(keep&&ZT&&ZT.a!=null)ZT={from:toLogical(ZT.a),to:toLogical(ZT.b)};
-  $("#mp").textContent=cs.length?"":"Chưa có dữ liệu nến";$("#mp").classList.toggle("off",!!cs.length);setViewMs(a,b);
+  $("#mp").textContent=cs.length?"":"No candle data yet";$("#mp").classList.toggle("off",!!cs.length);setViewMs(a,b);
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(!(keep&&ZT))setViewMs(a,b);
-  await new Promise(r=>requestAnimationFrame(r));cpe.style.transition="opacity .16s";cpe.style.opacity="1";      // thư viện có thể tự dời vùng xem sau setData: đặt lại sau 2 khung hình
+  await new Promise(r=>requestAnimationFrame(r));cpe.style.transition="opacity .16s";cpe.style.opacity="1";      // the library may shift the visible range after setData: set it again after 2 frames
   setOv(null);if(!quiet)fadeBoxes();else boxes.req()}
- catch(e){$("#mp").textContent="Không tải được nến.";$("#mp").classList.remove("off")}
+ catch(e){$("#mp").textContent="Could not load candles.";$("#mp").classList.remove("off")}
  finally{busy=false;const c=$("#cp");c.style.transition="opacity .16s";c.style.opacity="1"}}
-async function loadTab(first){if(busy&&!first)return;let d;try{d=await J("/api/chart?tab="+TAB)}catch(e){$("#mp").textContent="Không tải được dữ liệu.";$("#mp").classList.remove("off");return}
+async function loadTab(first){if(busy&&!first)return;let d;try{d=await J("/api/chart?tab="+TAB)}catch(e){$("#mp").textContent="Could not load data.";$("#mp").classList.remove("off");return}
  const prev=!first&&viewMs();DATA=d;kpis(d,first);
  const pc=d.curve.pct;$("#mx").textContent=f(pc.max_dd_pct)+"%";$("#rd").textContent=pc.rdd.length?f(pc.rdd[pc.rdd.length-1][1]):"–";
  if(first){TF=d.tf;tfBar();const st=TFSEC[TF]*1000;await reload(TF,d.from_ms-st*2,d.to_ms+st*3)}else if(prev)await reload(TF,prev.a,prev.b,true);
@@ -237,55 +237,55 @@ async function setTf(id,v){if(busy||!DATA||id===TF&&!v)return;const cur=v||viewM
  if(w/st>1500)w=400*st;if(w/st<40)w=100*st;await reload(id,c-w/2,c+w/2)}
 async function resetView(){if(!DATA||busy)return;SEL=null;boxes.req();const tf=DATA.tf,st=TFSEC[tf]*1000;if(tf!==TF)await reload(tf,DATA.from_ms-st*2,DATA.to_ms+st*3);else{const v=viewMs();await tween(v.a,v.b,DATA.from_ms-st*2,DATA.to_ms+st*3,350)}renderList()}
 async function onView(){if(ZT){clearTimeout(viewTimer);viewTimer=setTimeout(onView,220);return}if(animating||busy||!DATA)return;const v=viewMs();if(!v)return;renderList();const st=TFSEC[TF]*1000;
- if((v.b-v.a)/st>2200){const nt=tfFor(v.b-v.a);if(nt!==TF){$("#mp").textContent="Chuyển sang khung "+nt+" cho dễ nhìn…";$("#mp").classList.remove("off");await setTf(nt,v);return}}
+ if((v.b-v.a)/st>2200){const nt=tfFor(v.b-v.a);if(nt!==TF){$("#mp").textContent="Switching to the "+nt+" timeframe for readability…";$("#mp").classList.remove("off");await setTf(nt,v);return}}
  if(AUTO&&(v.b-v.a)/st<30&&TF!=="5m"){let nt="5m";for(const [id,sc] of [...TFS].reverse()){if((v.b-v.a)/(sc*1000)>=60){nt=id;break}}if(nt!==TF){await reload(nt,v.a,v.b,true,true);return}}
  if(!lastFetch||v.a<lastFetch.a||v.b>lastFetch.b)await reload(TF,v.a,v.b,true,true)}
-// ---- chọn lệnh, zoom tới lệnh ----
+// ---- select a trade, zoom to it ----
 function selectTrade(k,focus){SEL=k;boxes.req();renderList();if(k!=null&&focus)focusTrade(DATA.trades[k])}
 async function focusTrade(t){if(busy)return;const last=times.length?times[times.length-1]*1000:Date.now(),e1=t.entry_ms,e2=t.exit_ms!=null?t.exit_ms:last;
  const span=Math.max(e2-e1,3600000),pad=Math.max(span*.7,2*3600000),a=e1-pad,b=e2+pad;let tf="5m";for(const [id,s] of [...TFS].reverse()){if((b-a)/(s*1000)>=40){tf=id;break}}
  if(tf!==TF||!lastFetch||a<lastFetch.a||b>lastFetch.b)await reload(tf,a,b);else{const v=viewMs();await tween(v.a,v.b,a,b,320)}}
-// ---- tooltip + legend OHLC ----
+// ---- tooltip + OHLC legend ----
 let crossP=null,crossR=0,ovT=null;
 function onCross(p){crossP=p;if(!crossR)crossR=requestAnimationFrame(()=>{crossR=0;handleCross(crossP)})}
 function handleCross(p){const tip=$("#tip");if(!p.point||p.time==null){tip.classList.remove("on");setOv(null);if(HOV!=null){HOV=null;boxes.req()}return}
  const cd=p.seriesData.get(CH.cs);if(p.time!==ovT){ovT=p.time;setOv(cd?{t:p.time,...cd}:null)}const h=boxes.hit(p.point.x,p.point.y);if(h!==HOV){HOV=h;boxes.req()}
  if(h==null){tip.classList.remove("on");return}const t=DATA.trades[h],risk=DATA.risk_pct||1;tip.replaceChildren();
- const l1=el("div");const b=el("b",null,(t.side>0?"LONG":"SHORT"));b.style.color=t.side>0?"#26a69a":"#ef5350";l1.append(b,el("span",null," · "+(t.exit_ms==null?"đang mở":t.result)+(t.R!=null?" · "+sg(t.R)+f(t.R)+"R ≈ "+sg(t.R)+f(t.R*risk)+"% vốn":"")));
- tip.append(l1,el("div",null,"Vào  "+dt(t.entry_ms)+" @ "+n0(t.entry)),el("div",null,t.exit_ms!=null?"Thoát "+dt(t.exit_ms)+" @ "+n0(t.exit):"Chưa thoát"),el("div",null,"TP "+n0(t.tp)+"  ·  SL "+n0(t.sl)));
+ const l1=el("div");const b=el("b",null,(t.side>0?"LONG":"SHORT"));b.style.color=t.side>0?"#26a69a":"#ef5350";l1.append(b,el("span",null," · "+(t.exit_ms==null?"open":t.result)+(t.R!=null?" · "+sg(t.R)+f(t.R)+"R ≈ "+sg(t.R)+f(t.R*risk)+"% equity":"")));
+ tip.append(l1,el("div",null,"Entry "+dt(t.entry_ms)+" @ "+n0(t.entry)),el("div",null,t.exit_ms!=null?"Exit  "+dt(t.exit_ms)+" @ "+n0(t.exit):"Not exited"),el("div",null,"TP "+n0(t.tp)+"  ·  SL "+n0(t.sl)));
  const W=$("#wp").clientWidth;tip.style.left=Math.min(p.point.x+16,W-215)+"px";tip.style.top=Math.max(p.point.y-70,8)+"px";tip.classList.add("on")}
 function setOv(c){const o=$("#ovp");o.replaceChildren();if(!c){const l=times.length?DATA&&DATA.label:"";o.append(el("span",null,"BTCUSDT · "+(TF==="1d"?"1D":TF)+(l?" · "+l:"")));return}
  const up=c.close>=c.open,col=up?"#26a69a":"#ef5350",ch=(c.close/c.open-1)*100;o.append(el("span",null,"BTCUSDT · "+(TF==="1d"?"1D":TF)),el("span",null,dt(c.t*1000)));
  [["O",c.open],["H",c.high],["L",c.low],["C",c.close]].forEach(([k,v])=>{const s=el("span",null,k+" ");const b=el("b","m",f(v,1));b.style.color=col;s.append(b);o.append(s)});const s=el("span",null,"");const b=el("b","m",sg(ch)+f(ch)+"%");b.style.color=col;s.append(b);o.append(s)}
-// ---- danh sách lệnh ----
+// ---- trade list ----
 function renderList(){const body=$("#tb");if(!DATA)return;const v=viewMs()||{a:DATA.from_ms,b:DATA.to_ms};body.replaceChildren();const risk=DATA.risk_pct||1;let n=0;
  for(let k=DATA.trades.length-1;k>=0;k--){const t=DATA.trades[k];if(t.entry_ms>v.b||(t.exit_ms!=null?t.exit_ms:1e15)<v.a)continue;n++;if(n>150)continue;
   const tr=el("tr","r"+(k===SEL?" sel":""));const L=t.side>0,cl=el("td",null,L?"LONG":"SHORT");cl.style.color=L?"#26a69a":"#ef5350";cl.style.fontWeight="600";
-  const rs=el("td",null,t.exit_ms==null?"đang mở":t.result);if(t.result==="TP")rs.style.color="#26a69a";else if(t.result==="SL")rs.style.color="#ef5350";else rs.style.color="#f0b429";
+  const rs=el("td",null,t.exit_ms==null?"open":t.result);if(t.result==="TP")rs.style.color="#26a69a";else if(t.result==="SL")rs.style.color="#ef5350";else rs.style.color="#f0b429";
   const R=t.R,rc=R==null?"":R>=0?"#26a69a":"#ef5350",c1=el("td","num",R==null?"–":sg(R)+f(R)),c2=el("td","num",R==null?"–":sg(R)+f(R*risk)+"%");c1.style.color=c2.style.color=rc;
   tr.append(el("td","m",dt(t.entry_ms)),cl,el("td","num",n0(t.entry)),el("td","num",t.exit==null?"–":n0(t.exit)),rs,c1,c2);tr.onclick=()=>selectTrade(k,true);body.append(tr)}
- $("#tln").textContent="· "+n+" lệnh"+(n>150?" (hiện 150 gần nhất)":"");if(!n){const r=el("tr");const c=el("td",null,"Không có lệnh trong vùng này");c.colSpan=7;c.style.color="var(--mu)";r.append(c);body.append(r)}}
+ $("#tln").textContent="· "+n+(n===1?" trade":" trades")+(n>150?" (showing the latest 150)":"");if(!n){const r=el("tr");const c=el("td",null,"No trades in this range");c.colSpan=7;c.style.color="var(--mu)";r.append(c);body.append(r)}}
 // ---- KPI ----
 function countUp(node,val,fmt,ms){if(RM||!ms||val==null||!isFinite(val)){node.textContent=fmt(val);return}const t0=performance.now();const s=now=>{const k=Math.min((now-t0)/ms,1);node.textContent=fmt(val*ease(k));if(k<1)requestAnimationFrame(s)};requestAnimationFrame(s)}
-function kpis(d,anim){const st=d.curve.pct.stats,kp=$("#kp"),ok=st.so_lenh>0;kp.replaceChildren();
- [["Số lệnh",st.so_lenh,v=>String(Math.round(v)),null],["Lợi nhuận",ok?st.loi_nhuan_pct:null,v=>sg(v)+f(v)+"%",st.loi_nhuan_pct>=0?"#26a69a":"#ef5350"],["TB mỗi lệnh",ok?st.pct_moi_lenh:null,v=>sg(v)+f(v,3)+"%",null],
-  ["Tỉ lệ thắng",ok?st.ti_le_thang_pct:null,v=>f(v,1)+"%",null],["Sụt giảm tối đa",ok?st.sut_giam_toi_da_pct:null,v=>f(v)+"%","#ef5350"],["Lợi nhuận / DD",st.loi_nhuan_tren_DD,v=>f(v),"#f0b429"]].forEach(([l,val,fmt,c],i)=>{
+function kpis(d,anim){const st=d.curve.pct.stats,kp=$("#kp"),ok=st.n_trades>0;kp.replaceChildren();
+ [["Trades",st.n_trades,v=>String(Math.round(v)),null],["Return",ok?st.return_pct:null,v=>sg(v)+f(v)+"%",st.return_pct>=0?"#26a69a":"#ef5350"],["Avg per trade",ok?st.pct_per_trade:null,v=>sg(v)+f(v,3)+"%",null],
+  ["Win rate",ok?st.win_rate_pct:null,v=>f(v,1)+"%",null],["Max drawdown",ok?st.max_drawdown_pct:null,v=>f(v)+"%","#ef5350"],["Return / DD",st.return_over_dd,v=>f(v),"#f0b429"]].forEach(([l,val,fmt,c],i)=>{
   const x=el("div"),vv=el("div","v");x.style.animationDelay=i*.05+"s";if(c)vv.style.color=c;x.append(el("div","lb",l),vv);kp.append(x);if(val==null)vv.textContent="–";else countUp(vv,val,fmt,anim?650:0)})}
 
 // ---- chat ----
-let hist=[];const SUG=["Hiệu suất 30 ngày gần nhất?","Vì sao lệnh thua gần nhất thua?","R/DD là gì?"];
+let hist=[];const SUG=["Performance over the last 30 days?","Why did the most recent losing trade lose?","What is R/DD?"];
 const ico=(p)=>{const s=sv("svg",{width:14,height:14,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"});s.append(sv("path",{d:p}));return s};
-function openChat(on){$("#chat").classList.toggle("on",on);$("#fab").setAttribute("aria-label",on?"Đóng trợ lý chat":"Mở trợ lý chat");if(on)$("#q").focus()}
+function openChat(on){$("#chat").classList.toggle("on",on);$("#fab").setAttribute("aria-label",on?"Close chat assistant":"Open chat assistant");if(on)$("#q").focus()}
 $("#fab").onclick=()=>openChat(!$("#chat").classList.contains("on"));$("#cx").onclick=()=>openChat(false);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")openChat(false)});
 SUG.forEach(s=>{const b=el("button",null,s);b.onclick=()=>ask(s);$("#sug").append(b)});
 $("#cf").onsubmit=e=>{e.preventDefault();const q=$("#q").value.trim();if(q){$("#q").value="";ask(q)}};
 async function ask(q){const log=$("#log");$("#sug").hidden=true;log.append(el("div","u",q));const a=el("div","a","…");log.append(a);log.scrollTop=log.scrollHeight;
  try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,history:hist})});const j=await r.json();
-  a.textContent=j.answer||"Lỗi";if(j.mode==="template"||j.mode==="blocked"){const s=el("small",null,j.mode==="template"?"Trả lời theo mẫu (không dùng LLM).":"Yêu cầu bị từ chối.");a.append(s)}
+  a.textContent=j.answer||"Error";if(j.mode==="template"||j.mode==="blocked"){const s=el("small",null,j.mode==="template"?"Template answer (no LLM).":"Request declined.");a.append(s)}
   hist.push({role:"user",content:q},{role:"assistant",content:j.answer||""});hist=hist.slice(-6);
-  if(j.qa_id){const fb=el("div","fb");[["Hữu ích",1,"M7 11v9H4v-9h3zM7 11l4-8c1.5 0 2.5 1 2.5 2.5V9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7"],["Chưa tốt",-1,"M17 13V4h3v9h-3zM17 13l-4 8c-1.5 0-2.5-1-2.5-2.5V15H5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.2 4H17"]].forEach(([l,v,p])=>{const b=el("button");b.setAttribute("aria-label",l);b.append(ico(p));b.onclick=async()=>{await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({qa_id:j.qa_id,value:v})});fb.querySelectorAll("button").forEach(x=>x.disabled=true)};fb.append(b)});a.append(fb)}}
- catch(_){a.textContent="Không kết nối được máy chủ."}log.scrollTop=log.scrollHeight}
+  if(j.qa_id){const fb=el("div","fb");[["Helpful",1,"M7 11v9H4v-9h3zM7 11l4-8c1.5 0 2.5 1 2.5 2.5V9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7"],["Not helpful",-1,"M17 13V4h3v9h-3zM17 13l-4 8c-1.5 0-2.5-1-2.5-2.5V15H5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.2 4H17"]].forEach(([l,v,p])=>{const b=el("button");b.setAttribute("aria-label",l);b.append(ico(p));b.onclick=async()=>{await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({qa_id:j.qa_id,value:v})});fb.querySelectorAll("button").forEach(x=>x.disabled=true)};fb.append(b)});a.append(fb)}}
+ catch(_){a.textContent="Could not reach the server."}log.scrollTop=log.scrollHeight}
 tabs();tfBar();overview();signals();initCharts();loadTab(true);setInterval(()=>{overview();signals()},60000);setInterval(()=>loadTab(false),300000);
-J("/health").then(h=>{$("#cm").textContent=(h.llm?"Chế độ LLM":"Chế độ mẫu (chưa có khoá API)")+" · chỉ đọc dữ liệu hệ thống"}).catch(()=>{});
+J("/health").then(h=>{$("#cm").textContent=(h.llm?"LLM mode":"Template mode (no API key)")+" · read-only access to system data"}).catch(()=>{});
 </script></body></html>

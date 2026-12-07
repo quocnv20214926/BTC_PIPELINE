@@ -1,4 +1,4 @@
-"""Kho tri thức nhỏ: BM25 tự cài (không phụ thuộc thư viện ngoài). Mỗi đoạn có id để trích dẫn."""
+"""Small knowledge base: self-implemented BM25 (no external dependencies). Every passage has an id for citation."""
 from __future__ import annotations
 
 import math

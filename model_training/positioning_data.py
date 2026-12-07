@@ -1,9 +1,9 @@
-"""Bảng vị thế 5m (open interest, tỉ lệ long/short, premium index) khớp 1-1 với lưới nến 5m.
+"""5m positioning table (open interest, long/short ratio, premium index) aligned 1-to-1 with the 5m candle grid.
 
-Dùng chung cho TRAIN (dựng lại historical_data/BTCUSDT_positioning_5m.csv từ dữ liệu data.binance.vision)
-và LIVE (dựng cùng bảng từ REST Binance trong pipeline), để model nhìn thấy đúng một quy ước thời gian.
+Shared by TRAIN (rebuilding historical_data/BTCUSDT_positioning_5m.csv from data.binance.vision data)
+and LIVE (building the same table from Binance REST in the pipeline), so the model sees exactly one time convention.
 
-Ánh xạ cột (đã kiểm định: khớp 100% với bảng train):
+Column mapping (verified: matches the train table 100%):
     oi           = sum_open_interest                 (REST /futures/data/openInterestHist: sumOpenInterest)
     oi_usd       = sum_open_interest_value           (REST: sumOpenInterestValue)
     top_acct_ls  = count_toptrader_long_short_ratio  (REST /futures/data/topLongShortAccountRatio: longShortRatio)
@@ -11,17 +11,17 @@ và LIVE (dựng cùng bảng từ REST Binance trong pipeline), để model nh�
     acct_ls      = count_long_short_ratio            (REST /futures/data/globalLongShortAccountRatio: longShortRatio)
     prem_*       = /fapi/v1/premiumIndexKlines 5m (open, high, low, close, count)
 
-Quy ước thời gian (kiểm định bằng tương quan taker ratio / OI với klines):
-    - trước 2024-03-04 00:00 UTC: metric create_time T mô tả [T-5m, T)  -> gán cho nến 5m mở lúc T-5m
-    - từ 2024-03-04 00:00 UTC:    metric create_time T mô tả [T, T+5m)  -> gán cho nến 5m mở lúc T
-    - premium kline mở lúc t                                         -> gán cho nến 5m mở lúc t
-  Giá trị của dòng t được biết lúc nến 5m đó ĐÓNG (t + 5m). Thiếu <= 3 nến: giữ giá trị gần nhất (chỉ nhìn
-  về quá khứ), số nến đã giữ ghi ở *_age_bars; thiếu lâu hơn -> NaN.
+Time convention (verified by correlating taker ratio / OI with klines):
+    - before 2024-03-04 00:00 UTC: metric create_time T describes [T-5m, T)  -> assigned to the 5m candle opening at T-5m
+    - from 2024-03-04 00:00 UTC:   metric create_time T describes [T, T+5m)  -> assigned to the 5m candle opening at T
+    - premium kline opening at t                                             -> assigned to the 5m candle opening at t
+  The value of row t is known when that 5m candle CLOSES (t + 5m). Missing <= 3 candles: keep the latest value (look
+  back only); the number of candles held is recorded in *_age_bars; missing for longer -> NaN.
 
-LIVE: timestamp REST được coi là create_time của data.binance.vision (POSITIONING_TS_SHIFT_MS = 0). Lệnh
-`python -m pipeline check-positioning` so REST với file ngày của data.binance.vision để xác nhận độ lệch này.
+LIVE: the REST timestamp is treated as the create_time of data.binance.vision (POSITIONING_TS_SHIFT_MS = 0). The command
+`python -m pipeline check-positioning` compares REST with the daily files of data.binance.vision to confirm this offset.
 
-Dựng lại bảng train:
+Rebuilding the train table:
     python model_training/positioning_data.py --metrics historical_data/BTCUSDT_metrics_5m.csv \
         --premium historical_data/BTCUSDT_premium_5m.csv --klines historical_data/BTCUSDT_5m_all.csv \
         --out historical_data/BTCUSDT_positioning_5m.csv
@@ -46,13 +46,13 @@ OUT_COLUMNS = ("open_time_ms", "oi", "oi_usd", "top_acct_ls", "top_pos_ls", "acc
 
 
 def metric_owner_open_ms(create_ms: np.ndarray, cutover_ms: int = CUTOVER_MS) -> np.ndarray:
-    """Nến 5m (open time) mà một metric có create_time này thuộc về."""
+    """The 5m candle (open time) that a metric with this create_time belongs to."""
     create_ms = np.asarray(create_ms, np.int64)
     return np.where(create_ms < cutover_ms, create_ms - STEP_MS, create_ms)
 
 
 def clean_metrics(m: pd.DataFrame, ref_close: pd.Series | None = None) -> pd.DataFrame:
-    """Giá trị không hợp lệ -> NaN: OI / tỉ lệ <= 0; oi_usd lệch > 2% so với oi x giá (khi có giá tham chiếu)."""
+    """Invalid value -> NaN: OI / ratio <= 0; oi_usd deviating > 2% from oi x price (when a reference price is available)."""
     m = m.copy()
     for c in METRIC_COLUMNS:
         m[c] = pd.to_numeric(m[c], errors="coerce")
@@ -66,11 +66,11 @@ def clean_metrics(m: pd.DataFrame, ref_close: pd.Series | None = None) -> pd.Dat
 
 def align(metrics: pd.DataFrame, premium: pd.DataFrame, grid_open_ms, cutover_ms: int = CUTOVER_MS,
           ref_close: pd.Series | None = None, ffill_limit: int = FFILL_LIMIT) -> pd.DataFrame:
-    """metrics: create_ms + METRIC_COLUMNS (quy ước data.binance.vision); premium: open_ms, open, high, low, close,
-    count. grid_open_ms: open time các nến 5m. Trả về bảng giống BTCUSDT_positioning_5m.csv."""
+    """metrics: create_ms + METRIC_COLUMNS (data.binance.vision convention); premium: open_ms, open, high, low, close,
+    count. grid_open_ms: open times of the 5m candles. Returns a table identical to BTCUSDT_positioning_5m.csv."""
     grid = pd.Index(np.asarray(grid_open_ms, np.int64), name="open_time_ms")
-    # 1) dòng THIẾU (không có bản ghi nguồn) được giữ giá trị gần nhất tối đa ffill_limit nến;
-    # 2) sau đó giá trị không hợp lệ -> NaN (không lấp bằng giá trị cũ).
+    # 1) MISSING rows (no source record) keep the latest value for at most ffill_limit candles;
+    # 2) then invalid values -> NaN (not filled with older values).
     m = metrics.copy()
     m["open_time_ms"] = metric_owner_open_ms(m["create_ms"].to_numpy(np.int64), cutover_ms)
     m = m.drop_duplicates("open_time_ms", keep="last").set_index("open_time_ms")[list(METRIC_COLUMNS)]
@@ -90,7 +90,7 @@ def align(metrics: pd.DataFrame, premium: pd.DataFrame, grid_open_ms, cutover_ms
     p_age = _age(have_p, ffill_limit)
     pr = _ffill_rows(pr, have_p, ffill_limit)
     for c in ("prem_open", "prem_high", "prem_low", "prem_close"):
-        pr.loc[pr[c] == 0, c] = np.nan                 # đúng bằng 0 = mẫu thiếu -> giá trị gần nhất (<= 3 nến)
+        pr.loc[pr[c] == 0, c] = np.nan                 # exactly 0 = missing sample -> latest value (<= 3 candles)
         pr[c] = pr[c].ffill(limit=ffill_limit).where(p_age <= ffill_limit)
 
     out = pd.concat([m, pr], axis=1)
@@ -104,7 +104,7 @@ def align(metrics: pd.DataFrame, premium: pd.DataFrame, grid_open_ms, cutover_ms
 
 
 def _ffill_rows(df: pd.DataFrame, have: pd.Series, limit: int) -> pd.DataFrame:
-    """Dòng không có bản ghi nguồn lấy nguyên dòng có bản ghi gần nhất trước đó (tối đa `limit` nến)."""
+    """Rows without a source record take the whole row of the nearest earlier record (at most `limit` candles)."""
     pos = pd.Series(np.where(have.to_numpy(), np.arange(len(have)), np.nan)).ffill()
     gap = np.arange(len(have)) - pos.to_numpy()
     src = np.where(np.isfinite(pos) & (gap <= limit), pos, -1).astype(np.int64)
@@ -116,16 +116,16 @@ def _ffill_rows(df: pd.DataFrame, have: pd.Series, limit: int) -> pd.DataFrame:
 
 
 def _age(have: pd.Series, limit: int) -> pd.Series:
-    """Số nến kể từ lần có giá trị gần nhất (0 = có ngay tại nến này)."""
+    """Number of candles since the latest value (0 = present at this very candle)."""
     idx = pd.Series(np.where(have.to_numpy(), np.arange(len(have)), np.nan), index=have.index).ffill()
     return pd.Series(np.arange(len(have)), index=have.index) - idx
 
 
 # --------------------------------------------------------------------------- #
-# Nguồn dữ liệu
+# Data sources
 # --------------------------------------------------------------------------- #
 def vision_metrics(df: pd.DataFrame) -> pd.DataFrame:
-    """CSV metrics của data.binance.vision -> create_ms + METRIC_COLUMNS."""
+    """data.binance.vision metrics CSV -> create_ms + METRIC_COLUMNS."""
     t = pd.to_datetime(df["create_time"], utc=True).dt.as_unit("ms").astype("int64")
     out = df.rename(columns=VISION_MAP)[list(METRIC_COLUMNS)].copy()
     out.insert(0, "create_ms", t.to_numpy())
@@ -139,8 +139,8 @@ def vision_premium(df: pd.DataFrame) -> pd.DataFrame:
 
 def rest_metrics(oi: list[dict], top_acct: list[dict], top_pos: list[dict], acct: list[dict],
                  ts_shift_ms: int = 0) -> pd.DataFrame:
-    """Dòng REST (timestamp, ...) của bốn endpoint -> create_ms + METRIC_COLUMNS (quy ước data.binance.vision).
-    ts_shift_ms: create_time = timestamp REST + ts_shift_ms (mặc định 0, xác nhận bằng check-positioning)."""
+    """REST rows (timestamp, ...) of the four endpoints -> create_ms + METRIC_COLUMNS (data.binance.vision convention).
+    ts_shift_ms: create_time = REST timestamp + ts_shift_ms (default 0, confirmed with check-positioning)."""
     def frame(rows, cols):
         if not rows:
             return pd.DataFrame(columns=["create_ms", *cols.values()]).set_index("create_ms")
@@ -158,7 +158,7 @@ def rest_metrics(oi: list[dict], top_acct: list[dict], top_pos: list[dict], acct
 
 
 def rest_premium(rows: list) -> pd.DataFrame:
-    """Kline premium index REST ([open_time, open, high, low, close, ...]). Không có count -> 1 (mẫu hợp lệ)."""
+    """REST premium index kline ([open_time, open, high, low, close, ...]). No count -> 1 (valid sample)."""
     if not rows:
         return pd.DataFrame(columns=["open_ms", "open", "high", "low", "close", "count"])
     d = pd.DataFrame([r[:5] for r in rows], columns=["open_ms", "open", "high", "low", "close"])
@@ -180,7 +180,7 @@ def main():
     out = align(vision_metrics(pd.read_csv(a.metrics)), vision_premium(pd.read_csv(a.premium)), k["open_time_ms"],
                 ref_close=k.set_index("open_time_ms")["close"])
     out.to_csv(a.out, index=False)
-    print(f"{a.out}: {len(out)} dòng, OI có ở {out['m_ok'].mean():.1%}, premium {out['p_ok'].mean():.1%}")
+    print(f"{a.out}: {len(out)} rows, OI present at {out['m_ok'].mean():.1%}, premium {out['p_ok'].mean():.1%}")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
-"""build_windows chỉ quét cửa sổ gần nhất (không O(lịch sử) mỗi lần writer ghi) và có thể tắt bằng BUILD_FEATURE_SETS=0.
-Cần TEST_DATABASE_URL (PostgreSQL trống)."""
+"""build_windows only scans the most recent windows (not O(history) on every writer write) and can be disabled with BUILD_FEATURE_SETS=0.
+Needs TEST_DATABASE_URL (empty PostgreSQL)."""
 import os
 import sys
 import unittest
@@ -10,12 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 M5, DAY = 300_000, 86_400_000
-T0 = 1_700_000_000_000 // DAY * DAY            # mốc ngày UTC bất kỳ
+T0 = 1_700_000_000_000 // DAY * DAY            # an arbitrary UTC day boundary
 DAYS = 10
 NOW = T0 + DAYS * DAY
 
 
-@unittest.skipUnless(os.getenv('TEST_DATABASE_URL'), 'cần TEST_DATABASE_URL')
+@unittest.skipUnless(os.getenv('TEST_DATABASE_URL'), 'requires TEST_DATABASE_URL')
 class BuildWindowsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -49,7 +49,7 @@ class BuildWindowsTests(unittest.TestCase):
             build_windows(db, 60, recent_days=2, now_ms=NOW)
             ends = self.ends(db)
         self.assertTrue(ends)
-        self.assertGreaterEqual(min(ends), NOW - 2 * DAY)         # không dựng cửa sổ cũ hơn 2 ngày
+        self.assertGreaterEqual(min(ends), NOW - 2 * DAY)         # no windows older than 2 days are built
         self.assertEqual(max(ends), NOW)
         self.assertEqual(len(ends), len(set(ends)))
 
@@ -62,7 +62,7 @@ class BuildWindowsTests(unittest.TestCase):
         self.assertEqual(second, 0)
 
     def test_window_content_unchanged_vs_full_scan(self):
-        """Cửa sổ trong vùng gần nhất giống hệt khi quét toàn bộ (cùng id, cùng hash)."""
+        """Windows in the most recent range are identical to those from a full scan (same id, same hash)."""
         from pipeline.storage import build_windows
         with self.connect() as db:
             build_windows(db, 60, recent_days=2, now_ms=NOW)

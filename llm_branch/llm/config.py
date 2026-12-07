@@ -1,15 +1,16 @@
 """Cấu hình LLM cho nhánh nhận định xu hướng 7 ngày.
 
 Khoá API đặt trong .env ở gốc BTC_PIPELINE:
-    ANTHROPIC_API_KEY=...
-    LLM_MODEL=claude-haiku-4-5-20251001      # model chính
-    LLM_MODEL_REF=claude-haiku-5-5           # model đối chiếu (chỉ so trên đoạn chung sau mốc của nó)
+    OPENAI_API_KEY=...
+    LLM_MODEL=gpt-5.6-luna            # model chính
+    LLM_MODEL_REF=                    # model đối chiếu, để trống nếu không so
+    LLM_REASONING_EFFORT=low          # none | low | medium | high | xhigh | max
 
-Chống nhìn trước (look-ahead): model đã thấy dữ liệu đến hết mốc huấn luyện, nên có thể "nhớ" giá BTC.
-Chỉ được đánh giá trên các ngày từ eval_start của model trở đi (mốc dữ liệu huấn luyện + 1 tháng đệm).
-Nguồn: platform.claude.com/docs (trang tổng quan của từng model).
-  - Haiku 4.5: mốc kiến thức đáng tin cậy 02/2025, mốc dữ liệu huấn luyện 07/2025.
-  - Haiku 5.5: cả hai mốc đều là 06/2026.
+Chống nhìn trước (look-ahead): model đã thấy dữ liệu đến hết mốc kiến thức, nên có thể "nhớ" giá BTC.
+Chỉ được đánh giá trên các ngày từ eval_start của model trở đi (mốc kiến thức + ít nhất 1 tháng đệm).
+  - GPT-5.6 Luna: mốc kiến thức 16/02/2026 (developers.openai.com/api/docs/models/gpt-5.6-luna).
+    Mốc chia dưới đây được chốt ngày 2026-12-03, trước khi có bất kỳ kết quả nào của model này.
+  - Haiku 4.5 và 5.5: giữ lại để chấm lại kết quả cũ trong historical_data/llm/runs/ (không còn gọi API).
 Muốn thêm model khác thì phải thêm một dòng vào MODELS theo tài liệu của model đó.
 """
 
@@ -25,26 +26,31 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "llm_branch" / "sources"))
 from common import load_env  # noqa: E402
 
-PROVIDER = "anthropic"
-DEFAULT_MODEL = "claude-haiku-4-5-20251001"
-DEFAULT_REF_MODEL = "claude-haiku-5-5"
-MAX_TOKENS = 2000
+PROVIDER = "openai"
+DEFAULT_MODEL = "gpt-5.6-luna"
+DEFAULT_REF_MODEL = ""
+MAX_TOKENS = 4000                  # giới hạn đầu ra, gồm cả token suy luận
 
 
 def _ts(s: str) -> pd.Timestamp:
     return pd.Timestamp(s, tz="UTC")
 
 
-# model -> (mốc dữ liệu huấn luyện, eval_start, dev_end). [eval_start, dev_end): chỉnh prompt; từ dev_end: kiểm tra.
+# model -> (mốc kiến thức / dữ liệu huấn luyện, eval_start, dev_end). [eval_start, dev_end): chỉnh prompt; từ dev_end: kiểm tra.
 MODELS = {
+    "gpt-5.6-luna": (_ts("2026-02-16"), _ts("2026-04-01"), _ts("2026-08-01")),
     "claude-haiku-4-5-20251001": (_ts("2025-07-31"), _ts("2025-09-01"), _ts("2026-01-01")),
     "claude-haiku-5-5": (_ts("2026-06-30"), _ts("2026-08-01"), _ts("2026-08-01")),  # chỉ để đối chiếu, không dev
 }
 
 
+load_env()
+REASONING_EFFORT = os.environ.get("LLM_REASONING_EFFORT", "low")
+
+
 def model() -> str:
     load_env()
-    return os.environ.get("LLM_MODEL", DEFAULT_MODEL)
+    return os.environ.get("LLM_MODEL") or DEFAULT_MODEL
 
 
 def ref_model() -> str:
@@ -54,9 +60,9 @@ def ref_model() -> str:
 
 def api_key() -> str:
     load_env()
-    k = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    k = os.environ.get("OPENAI_API_KEY", "").strip()
     if not k:
-        raise SystemExit("Thiếu ANTHROPIC_API_KEY trong .env ở gốc BTC_PIPELINE.")
+        raise SystemExit("Thiếu OPENAI_API_KEY trong .env ở gốc BTC_PIPELINE.")
     return k
 
 

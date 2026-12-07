@@ -1,4 +1,3 @@
-import os
 import unittest
 from unittest import mock
 
@@ -34,10 +33,10 @@ class FormatTests(unittest.TestCase):
         self.assertIn('60,000.0', text)
         self.assertIn('+1.20%', text)                 # TP = 1b
         self.assertIn('-1.20%', text)                 # SL = 1b
-        self.assertIn('giữ tối đa 9h', text)
+        self.assertIn('max hold 9h', text)
         self.assertIn('limit (maker)', text)
         self.assertIn('p_touch 0.71', text)
-        self.assertIn('3 lệnh đang mở', text)
+        self.assertIn('3 open orders', text)
         self.assertIn('×1.050', text)
 
     def test_short_open_levels(self):
@@ -50,17 +49,17 @@ class FormatTests(unittest.TestCase):
         text = format_close(trade(status='TP', r=1.3333), 7)
         self.assertIn('TP', text)
         self.assertIn('+1.33R', text)
-        self.assertIn('sau phí +1.22R', text)
-        self.assertIn('giữ 3h 58m', text)
+        self.assertIn('after fees +1.22R', text)
+        self.assertIn('held 3h 58m', text)
         anomaly = format_close(dict(trade(status='ANOMALY', r=-0.4), exit_price=59_900.0), 7)
-        self.assertIn('Thoát nhanh', anomaly)
+        self.assertIn('Fast exit', anomaly)
 
     def test_skipped_and_summary(self):
-        self.assertIn('đã đủ số lệnh tối đa', format_skipped(EV, 7))
+        self.assertIn('maximum number of orders already open', format_skipped(EV, 7))
         st = summarize([dict(status='TP', r_net=1.2), dict(status='SL', r_net=-1.1), dict(status='ANOMALY', r_net=-0.3)])
         self.assertEqual((st['n'], st['wins'], st['tp'], st['sl'], st['anomaly']), (3, 1, 1, 1, 1))
-        self.assertIn('-0.20R', format_summary('7 ngày', st))
-        self.assertEqual(format_summary('x', summarize([])), 'x: chưa có lệnh nào đóng.')
+        self.assertIn('-0.20R', format_summary('7 days', st))
+        self.assertEqual(format_summary('x', summarize([])), 'x: no orders closed yet.')
 
     def test_duration(self):
         self.assertEqual(fmt_dur(45 * 60_000), '45m')

@@ -1,126 +1,125 @@
-# So sánh cách gán nhãn: nến H1 (production) và CUSUM
+# Labeling comparison: H1 candles (production) vs CUSUM
 
-Câu hỏi: với **cùng model và cùng quy trình** của chiến lược `touch_direction_h1_v2`, thay cách lấy mẫu / gán nhãn từ
-nến H1 sang CUSUM (bộ lọc CUSUM → CUSUM bar → dự đoán K bar tiếp theo) có tốt hơn không?
+Question: with the **same model and the same procedure** as the `touch_direction_h1_v2` strategy, is it better to change the sampling / labeling
+from H1 candles to CUSUM (CUSUM filter → CUSUM bar → predict the next K bars)?
 
-Thư mục này không sửa file nào của `model_training/` hay `pipeline/`. Mọi bước train, ngưỡng, chọn tham số và mô phỏng
-lệnh đều gọi đúng các hàm production trong `model_training/strategy_h1.py`. Phần thay đổi chỉ là dữ liệu đầu vào và
-4 điểm nối nhỏ (`experiment.arm_patches`), được kiểm thử trong `test_cusum.py`.
+This directory does not modify any file in `model_training/` or `pipeline/`. Every training step, threshold, parameter selection and trade
+simulation calls the exact production functions in `model_training/strategy_h1.py`. The only changes are the input data and
+4 small hook points (`experiment.arm_patches`), which are tested in `test_cusum.py`.
 
-## Ba nhánh
+## Three arms
 
-| Nhánh | Mẫu | Feature | Nhãn (3 lớp: không chạm / chạm +b trước / chạm −b trước) | Giữ lệnh tối đa |
+| Arm | Samples | Features | Label (3 classes: no touch / touch +b first / touch −b first) | Max holding time |
 |---|---|---|---|---|
-| **A_time_h1** (mốc, = production) | mọi giờ (24 / ngày) | trên nến H1 | ±b trong 8 nến H1 | 9h |
-| **B_cusum_event_h1** | chỉ giờ có sự kiện CUSUM (~64% số giờ, ~16.6 / ngày) | trên nến H1 (như A) | như A (8h) | 9h |
-| **C_cusum_bar** | mỗi CUSUM bar (~24 / ngày) | cùng code, tính trên CUSUM bar | ±b trong K = 8 CUSUM bar tới | tới hết bar thứ K+1 |
+| **A_time_h1** (reference; = production only in `full` mode, XGB-only in `fast` mode) | every hour (24 / day) | on H1 candles | ±b within 8 H1 candles | 9h |
+| **B_cusum_event_h1** | only hours with a CUSUM event (~64% of hours, ~16.6 / day) | on H1 candles (as in A) | as in A (8h) | 9h |
+| **C_cusum_bar** | every CUSUM bar (~24 / day) | same code, computed on CUSUM bars | ±b within the next K = 8 CUSUM bars | until the end of bar K+1 |
 
-- **A → B** chỉ đổi việc *lấy mẫu nào* (bộ lọc CUSUM của López de Prado).
-- **B → C** đổi *đơn vị bar*: feature, nhãn và thời gian giữ lệnh tính theo CUSUM bar.
-- **C so với A** là câu hỏi chính. B cho biết khác biệt (nếu có) đến từ bộ lọc hay từ đồng hồ bar.
+- **A → B** only changes *which samples are taken* (the López de Prado CUSUM filter).
+- **B → C** changes the *bar unit*: features, labels and holding time are counted in CUSUM bars.
+- **C versus A** is the main question. B shows whether the difference (if any) comes from the filter or from the bar clock.
 
-b ở cả ba nhánh cùng công thức production: b = clip(σ · √H, 1%, 5%). σ là EWM 168 bar của lợi suất bar, H = 8.
-A và B tính σ trên nến 1h, C tính trên CUSUM bar.
+b in all three arms uses the production formula: b = clip(σ · √H, 1%, 5%). σ is the 168-bar EWM of bar returns, H = 8.
+A and B compute σ on 1h candles, C computes it on CUSUM bars.
 
 ## CUSUM (`cusum.py`)
 
-- **Bộ lọc:** CUSUM đối xứng theo AFML snippet 2.4 (`getTEvents`), áp lên log close của nến 5m.
+- **Filter:** symmetric CUSUM per AFML snippet 2.4 (`getTEvents`), applied to the log close of 5m candles.
   - s⁺ = max(0, s⁺ + r), s⁻ = min(0, s⁻ + r).
-  - Khi vượt ngưỡng thì ghi một sự kiện và đặt lại phía vừa vượt.
-- **Ngưỡng động, chỉ dùng quá khứ:** h_i = h_mult · √12 · σ5_(i−1), trong đó σ5 là EWM 1 tuần của lợi suất 5m.
-  - Không tính return qua chỗ hở dữ liệu.
-  - Sau chỗ hở thì đặt lại phần tích luỹ.
-- **CUSUM bar:** gộp các nến 5m giữa hai sự kiện liên tiếp thành một bar (OHLCV, taker, trades).
-  - Bar đóng đúng lúc nến 5m có sự kiện đóng.
-  - Quy ước `timestamp = lúc đóng − 60 phút`, để mọi phép tính "timestamp + 60′ = lúc quyết định" của code production
-    (funding, bảng vị thế, mô phỏng lệnh) đúng mà không phải sửa code.
-- **Không tham số nào của CUSUM được chọn bằng kết quả giao dịch:**
-  - h_mult hiệu chỉnh tự động để có **24 bar/ngày** (đúng mật độ H1) trên dữ liệu **trước 2021-07-01**. Mốc này nằm
-    trước validation của fold dev đầu tiên (2022Q1), và việc hiệu chỉnh chỉ dùng giá, không dùng nhãn. Kết quả hiện tại:
-    h_mult 0.891, bar trung bình đúng 60 phút.
-  - K = round(8h / thời lượng TB của một bar) = **8**. Như vậy K bar dài trung bình 8h, như nhãn H1.
-- **Mật độ theo năm** (bar / ngày): 2021: 23.8 · 2022: 22.0 · 2023: 20.7 · 2024: 24.7 · 2025: 24.6 · 2026: 24.2.
-  `cs.bar_report` in đầy đủ.
+  - When a threshold is crossed, an event is recorded and the side that just crossed is reset.
+- **Dynamic threshold, using only the past:** h_i = h_mult · √12 · σ5_(i−1), where σ5 is the 1-week EWM of 5m returns.
+  - Returns across data gaps are not computed.
+  - After a gap, the accumulators are reset.
+- **CUSUM bar:** merges the 5m candles between two consecutive events into one bar (OHLCV, taker, trades).
+  - The bar closes exactly when the 5m candle with the event closes.
+  - Convention `timestamp = close time − 60 minutes`, so that every "timestamp + 60′ = decision time" computation in the production code
+    (funding, positioning table, trade simulation) is correct without modifying the code.
+- **No CUSUM parameter is chosen using trading results:**
+  - h_mult is calibrated automatically to get **24 bars/day** (the same density as H1) on data **before 2021-07-01**. This cutoff lies
+    before the validation of the first dev fold (2022Q1), and the calibration uses only prices, not labels. Current result:
+    h_mult 0.891, mean bar exactly 60 minutes.
+  - K = round(8h / mean duration of a bar) = **8**. So K bars last 8h on average, like the H1 label.
+- **Density by year** (bars / day): 2021: 23.8 · 2022: 22.0 · 2023: 20.7 · 2024: 24.7 · 2025: 24.6 · 2026: 24.2.
+  `cs.bar_report` prints the full table.
 
-## Những gì giữ giống hệt giữa các nhánh
+## What is kept identical across arms
 
-- Dữ liệu và giai đoạn: dev là walk-forward theo quý 2022Q1–2024Q4, test là 2025Q1 → hết dữ liệu.
-- Chia fold: train bằng nhãn kết thúc trước Q − 2 quý; 2 quý validation, nửa đầu để dừng sớm, nửa sau để hiệu chỉnh.
-- Model và siêu tham số: touch XGBoost (trọng số thời gian, temperature scaling); Direction 3 lớp, gộp 0.5 XGBoost +
-  0.5 LSTM. Config đọc thẳng từ `artifacts/1h_strategy_v2/config_locked.json`.
-- 5 seed giống nhau.
-- Cửa sổ ngưỡng trượt tính theo **ngày**: touch 14 ngày, Direction 90 ngày. Cỡ tối thiểu của cửa sổ đổi theo mật độ mẫu
-  của từng nhánh, đều là 50% số mẫu kỳ vọng.
-- Lưới tham số giao dịch, điểm chọn (0.5 TB năm + 0.5 năm kém, điểm vùng) và số lệnh/năm tối thiểu.
-- Như production: chọn tham số trên dự báo dev của Direction XGBoost, sau đó đánh giá bằng Direction gộp.
-- Phí, luật vào lệnh (limit lùi 0.05b, chờ 10′), TP = SL = 1b, tối đa 5 lệnh, cách nhau ≥ 1 **giờ**, rủi ro 1%/lệnh.
-- Bộ mô phỏng của C là bản sao `_simulate` của production, chỉ khác thời gian giữ của từng lệnh. Test chứng minh nó
-  cho kết quả **trùng từng lệnh** với production khi thời gian giữ cố định.
+- Data and periods: dev is quarterly walk-forward 2022Q1–2024Q4, test is 2025Q1 → end of data.
+- Fold split: train on labels ending before Q − 2 quarters; 2 validation quarters, the first half for early stopping, the second half for calibration.
+- Model and hyperparameters: touch XGBoost (time weighting, temperature scaling); 3-class Direction, an ensemble of 0.5 XGBoost +
+  0.5 LSTM. Config read directly from `artifacts/1h_strategy_v2/config_locked.json`.
+- The same 5 seeds.
+- Rolling threshold windows are measured in **days**: touch 14 days, Direction 90 days. The minimum window size scales with the sample density
+  of each arm, always 50% of the expected number of samples.
+- The trading parameter grid, the selection score (0.5 × yearly mean + 0.5 × worst year, region score) and the minimum trades/year.
+- As in production: parameters are selected on the dev forecasts of the Direction XGBoost, then evaluated with the ensemble Direction.
+- Fees, entry rule (limit pulled back 0.05b, wait 10′), TP = SL = 1b, at most 5 trades, ≥ 1 **hour** apart, 1% risk/trade.
+- The simulator of C is a copy of production's `_simulate`, differing only in the holding time of each trade. A test proves it
+  gives **trade-for-trade identical** results to production when the holding time is fixed.
 
-## Tiêu chí đánh giá (đặt trước khi chạy)
+## Evaluation criteria (set before running)
 
-Mọi so sánh dùng **test** với config **khoá trên dev**. Không xem test khi chọn bất kỳ tham số nào.
+All comparisons use **test** with the config **locked on dev**. Test is not looked at when choosing any parameter.
 
-1. **Chính** (quy tắc đang dùng cho mọi giả thuyết của dự án): ở mức chọn ≥ 150 lệnh/năm, nhánh X **tốt hơn A** nếu
-   **TB R/lệnh của 5 seed tăng VÀ seed tệ nhất tăng**. Nếu cả hai cùng giảm thì X **kém hơn**. Các trường hợp còn lại
-   là không kết luận được. Dải seed hẹp hơn là điểm cộng nhưng không bắt buộc.
-2. **Phụ, để đánh giá độ chắc chắn:**
-   - Cùng phép so ở mức ≥ 300 lệnh/năm.
-   - Bootstrap **ghép cặp theo ngày lịch**: khối 20 ngày, hai nhánh lấy cùng các ngày, nên giữ được chế độ thị trường
-     chung. Báo CI 95% và P(chênh > 0) của R/lệnh ensemble và TB seed.
-   - Từng năm và từng quý, DD, số quý âm, tỉ lệ LONG.
-3. **Chỉ để chẩn đoán, không dùng để kết luận:**
-   - AUC: mỗi nhánh đo trên tập mẫu của chính nó nên không so trực tiếp được.
-   - Đường R/lệnh theo số lệnh/năm trên test (`grid_test_reference.csv`).
-   - Áp đúng ô tham số đã khoá của A cho B và C (`eval_with_cell`).
-   - Tương quan lãi/lỗ theo ngày giữa các nhánh.
-4. **Kiểm tra bộ khung:** nhánh A chạy lại toàn bộ quy trình production từ đầu. Ô khoá và kết quả test phải trùng
-   `artifacts/1h_strategy_v2` (`ex.check_reproduction`). Nếu không trùng, đừng đọc tiếp kết quả so sánh.
+1. **Primary** (the rule used for every hypothesis in the project): at the ≥ 150 trades/year selection level, arm X is **better than A** if
+   the **mean R/trade over 5 seeds rises AND the worst seed rises**. If both fall, X is **worse**. All other cases
+   are inconclusive. A narrower seed range is a plus but not required.
+2. **Secondary, to assess robustness:**
+   - The same comparison at the ≥ 300 trades/year level.
+   - **Paired bootstrap by calendar day**: 20-day blocks, both arms draw the same days, so the shared market regime is preserved. Report the 95% CI and P(difference > 0) of the ensemble R/trade and the seed mean.
+   - Per year and per quarter, DD, number of negative quarters, LONG share.
+3. **For diagnostics only, not for conclusions:**
+   - AUC: each arm is measured on its own sample set, so they cannot be compared directly.
+   - The R/trade curve by trades/year on test (`grid_test_reference.csv`).
+   - Applying A's locked parameter cell exactly to B and C (`eval_with_cell`).
+   - Correlation of daily PnL between arms.
+4. **Framework check:** arm A reruns the entire production procedure from scratch. The locked cell and the test result must match
+   `artifacts/1h_strategy_v2` (`ex.check_reproduction`). If they do not match, do not read the comparison results any further.
 
-## Cách chạy (trên máy Windows, từ thư mục gốc BTC_PIPELINE)
+## How to run (on the Windows machine, from the BTC_PIPELINE root directory)
 
 ```bash
-python -m unittest cusum_compare.test_cusum -v       # khoảng 5 giây, không train
+python -m unittest cusum_compare.test_cusum -v       # about 5 seconds, no training
 jupyter lab cusum_compare/run_compare.ipynb
 ```
 
-- **`MODE = "fast"`:** Direction chỉ dùng XGBoost. Nên chạy trước để kiểm tra (nhanh hơn nhiều, không cần GPU).
-- **`MODE = "full"`:** Direction gộp XGBoost + LSTM như production. Đây là kết quả dùng để kết luận.
-- **Cache:** nhánh A chép cache fold của production nên gần như không phải train lại. B và C train mới; mọi fold được
-  cache ở `artifacts/cusum_compare/<nhánh>/folds`, chạy lại sẽ tiếp tục từ chỗ dừng.
-- **Kết quả** nằm ở `artifacts/cusum_compare/<nhánh>/<mode>/`:
+- **`MODE = "fast"`:** Direction uses XGBoost only. Best run first as a check (much faster, no GPU needed).
+- **`MODE = "full"`:** Direction ensembles XGBoost + LSTM as in production. This is the result used for conclusions.
+- **Cache:** arm A copies the production fold cache, so it almost never needs retraining. B and C train from scratch; every fold is
+  cached at `artifacts/cusum_compare/<arm>/folds`, and rerunning resumes where it left off.
+- **Results** are in `artifacts/cusum_compare/<arm>/<mode>/`:
 
-| File | Nội dung |
+| File | Contents |
 |---|---|
-| `config_locked_<mức>.json` | config đã khoá |
-| `grid_dev_<mức>.csv`, `nested_<mức>.csv` | lưới dev và kiểm tra chọn lồng nhau theo năm |
-| `seeds_dev_<mức>.csv`, `seeds_test_<mức>.csv` | bảng seed |
-| `test_<mức>/` | lệnh, vốn, theo năm, theo quý |
-| `trades_test_<mức>.pkl` | lệnh từng seed, dùng cho bootstrap |
-| `P_dev.pkl`, `P_test.pkl` | dự báo |
-| `auc_*.csv` | AUC theo quý |
-| `grid_test_reference.csv` | toàn bộ lưới trên test, chỉ để tham khảo |
-| `run.json` | tóm tắt lần chạy |
+| `config_locked_<level>.json` | locked config |
+| `grid_dev_<level>.csv`, `nested_<level>.csv` | dev grid and nested-selection check by year |
+| `seeds_dev_<level>.csv`, `seeds_test_<level>.csv` | seed tables |
+| `test_<level>/` | trades, equity, by year, by quarter |
+| `trades_test_<level>.pkl` | per-seed trades, used for the bootstrap |
+| `P_dev.pkl`, `P_test.pkl` | forecasts |
+| `auc_*.csv` | AUC by quarter |
+| `grid_test_reference.csv` | the full grid on test, for reference only |
+| `run.json` | run summary |
 
-`ex.compare()` chỉ đọc các file này, nên chạy lại phần so sánh không cần train lại.
+`ex.compare()` only reads these files, so rerunning the comparison does not require retraining.
 
-## Giới hạn đã biết và câu trả lời sẵn cho phản biện
+## Known limitations and ready answers to objections
 
-- **"C khác A nhiều thứ cùng lúc."** Đúng, và đó là lý do có B. A → B chỉ đổi cách lấy mẫu. B → C chỉ đổi đồng hồ bar.
-  Model, quy trình và luật lệnh giữ nguyên ở mọi nhánh.
-- **"Ngưỡng CUSUM / K được chọn để C thắng."** Không: h_mult hiệu chỉnh theo mật độ bar trên dữ liệu trước mọi tập
-  đánh giá, và K suy ra từ thời lượng bar. Không có tham số CUSUM nào trong lưới chọn.
-- **"C có nhiều hoặc ít dữ liệu hơn."** C có số mẫu gần bằng A (52.4k so với 54.2k), do cố ý hiệu chỉnh 24 bar/ngày.
-  B ít hơn (~64%), đó là bản chất của việc lọc mẫu.
-- **"Thời gian nhãn của C khác 8h."** Trung bình khoảng 8h (7.8–9.3h tuỳ năm), trung vị 6.4–7.8h, p5 khoảng 2.5h,
-  p95 khoảng 15–21h. Đây là ý nghĩa của "dự đoán K bar": đồng hồ chạy theo biến động chứ không theo giờ. Bảng
-  `data_report` in đầy đủ.
-- **"LSTM của C bị che chuỗi."** Chuỗi 24 bar của C được phép trải tối đa 92h (A: 23h). Đã kiểm tra trên dữ liệu thật:
-  100% vị trí trong chuỗi hợp lệ.
-- **Không dùng trọng số độ độc nhất của nhãn** (AFML chương 4) và **không dùng meta-labeling**, ở mọi nhánh, để giữ
-  "cùng model". Đây có thể là bước tiếp theo nếu C hứa hẹn.
-- **Test 2025–2026 đã được xem nhiều lần** với cấu hình của A. Mọi nhánh đều chọn tham số chỉ trên dev nên vẫn công
-  bằng giữa các nhánh, nhưng kiểm chứng cuối cùng vẫn là paper trading.
-- **Có 2 nhánh × 2 mức lệnh**, nên có nhiều phép so sánh. Hãy đọc CI bootstrap, đừng chỉ nhìn một con số.
-- **C chưa có trong pipeline live.** Muốn chạy live phải thêm phần dựng CUSUM bar (máy trạng thái đơn giản trên nến 5m)
-  vào `strategy_live`.
+- **"C differs from A in many things at once."** True, and that is why B exists. A → B only changes the sampling. B → C only changes the bar clock.
+  The model, procedure and trade rules stay the same in every arm.
+- **"The CUSUM threshold / K was chosen so that C wins."** No: h_mult is calibrated to the bar density on data before every
+  evaluation set, and K is derived from the bar duration. No CUSUM parameter is in the selection grid.
+- **"C has more or less data."** C has nearly as many samples as A (52.4k vs 54.2k), by deliberate calibration to 24 bars/day.
+  B has fewer (~64%), which is the nature of sample filtering.
+- **"C's label duration differs from 8h."** On average about 8h (7.8–9.3h depending on the year), median 6.4–7.8h, p5 about 2.5h,
+  p95 about 15–21h. This is what "predict K bars" means: the clock runs on volatility rather than on hours. The
+  `data_report` table prints the full details.
+- **"C's LSTM sequence is masked."** C's 24-bar sequence is allowed to span at most 92h (A: 23h). Checked on real data:
+  100% of positions in the sequence are valid.
+- **No label uniqueness weighting** (AFML chapter 4) and **no meta-labeling**, in any arm, to keep
+  "the same model". This could be a next step if C looks promising.
+- **Test 2025–2026 has been viewed many times** with A's configuration. Every arm selects parameters on dev only, so it is still fair
+  across arms, but the final validation remains paper trading.
+- **There are 2 arms × 2 trade-count levels**, so there are many comparisons. Read the bootstrap CIs, do not look at a single number only.
+- **C is not in the live pipeline yet.** To run it live, the CUSUM bar construction (a simple state machine over 5m candles)
+  must be added to `strategy_live`.

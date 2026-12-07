@@ -1,9 +1,9 @@
-"""Baseline so sánh cho Chương 4: cùng executor (rolling_thresholds + simulate + select_trades), chỉ thay điểm số.
-Nhóm 0 Random (đúng giờ tín hiệu thật, phía tung đồng xu, 100 seed) | 1 Momentum | 2 Mean-reversion | 3 Positioning/Flow
-| 4 Logistic Regression walk-forward (thay p_up, giữ touch ML) | 5 Buy & Hold BTC.
-Mode A: touch ML + hướng theo luật (bảng chính). Mode B: touch theo luật (sigma_ratio / rvol) + hướng theo luật.
-Danh sách luật cố định trước, chạy hết trên dev 2022-2024 và test 2025 -> 2026-10-08, báo cáo tất cả;
-luật 'đại diện' mỗi nhóm chọn theo R/lệnh trên DEV. Bootstrap theo khối ngày (7 ngày, 10.000 lần), cặp (ML - baseline).
+"""Comparison baselines for Chapter 4: the same executor (rolling_thresholds + simulate + select_trades), only the score is replaced.
+Group 0 Random (exactly the real signal hours, side by coin flip, 100 seeds) | 1 Momentum | 2 Mean-reversion | 3 Positioning/Flow
+| 4 walk-forward Logistic Regression (replaces p_up, keeps ML touch) | 5 Buy & Hold BTC.
+Mode A: ML touch + rule-based direction (main table). Mode B: rule-based touch (sigma_ratio / rvol) + rule-based direction.
+The list of rules is fixed in advance, all are run on dev 2022-2024 and test 2025 -> 2026-10-08, and all are reported;
+the 'representative' rule of each group is chosen by R/trade on DEV. Day-block bootstrap (7 days, 10,000 draws), paired (ML - baseline).
     python model_training/exp_baselines.py
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ import exp_exec_variants as ex
 OUT = ex.V2 / "exp_baselines"
 N_RANDOM, BLOCK, N_BOOT = 100, 7, 10_000
 
-# (nhóm, tên, feature direction, dấu)
+# (group, name, direction feature, sign)
 RULES = [
     ("1.Momentum", "ret_12", "d_ret_12", +1), ("1.Momentum", "ret_24", "d_ret_24", +1), ("1.Momentum", "ret_6", "d_ret_6", +1),
     ("2.MeanRev", "-ret_6", "d_ret_6", -1), ("2.MeanRev", "-ret_24", "d_ret_24", -1), ("2.MeanRev", "-close_loc", "d_close_loc", -1),
@@ -29,7 +29,7 @@ TOUCH_RULES = [("sigma_ratio", "sigma_ratio"), ("rvol", "rvol")]
 
 
 def squash(x: np.ndarray, scale: float) -> np.ndarray:
-    """Điểm luật -> (0.01, 0.99) đơn điệu, NaN -> 0.5 (trung tính, không qua cổng)."""
+    """Rule score -> (0.01, 0.99) monotonic, NaN -> 0.5 (neutral, does not pass the gate)."""
     x = np.nan_to_num(np.asarray(x, np.float64), nan=0.0)
     return 0.5 + 0.49 * np.tanh(x / (3.0 * scale))
 
@@ -48,7 +48,7 @@ def sig_rows(P, cfg, cut):
 
 
 def lr_scores(D, cfg, P, phase, say) -> np.ndarray:
-    """Logistic Regression walk-forward: cùng fold/purging như XGB, 37 feature direction, chỉ nến có chạm (1 vs 2)."""
+    """Walk-forward Logistic Regression: same folds/purging as XGB, 37 direction features, only candles with a touch (1 vs 2)."""
     from sklearn.impute import SimpleImputer
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
@@ -91,9 +91,9 @@ def metrics(T, risk) -> dict:
     if not len(T):
         return {"trades": 0}
     s = st.summarize(T, st.equity_curve(T, risk))
-    return {"trades": s["trades"], "R/lệnh": s["R_per_trade"], "tổng R": s["total_R"], "DD_R": s["max_dd_R"],
-            "R/DD": s["total_R"] / s["max_dd_R"] if s["max_dd_R"] > 0 else np.nan, "vốn x": s["equity_multiple"],
-            "DD%": s["max_dd_pct"], "quý âm": f"{s['negative_quarters']}/{s['quarters']}", **ex.year_R(T, (2022, 2023, 2024, 2025, 2026))}
+    return {"trades": s["trades"], "R/trade": s["R_per_trade"], "total R": s["total_R"], "DD_R": s["max_dd_R"],
+            "R/DD": s["total_R"] / s["max_dd_R"] if s["max_dd_R"] > 0 else np.nan, "equity x": s["equity_multiple"],
+            "DD%": s["max_dd_pct"], "neg quarters": f"{s['negative_quarters']}/{s['quarters']}", **ex.year_R(T, (2022, 2023, 2024, 2025, 2026))}
 
 
 def buy_hold(t0, t1) -> dict:
@@ -102,7 +102,7 @@ def buy_hold(t0, t1) -> dict:
     c = df.close.to_numpy(float)[(t >= t0) & (t < t1)]
     mult = c[-1] / c[0]
     dd = float(((np.maximum.accumulate(c) - c) / np.maximum.accumulate(c)).max())
-    return {"vốn x": mult, "DD%": dd * 100, "lãi/DD": (mult - 1) / dd}
+    return {"equity x": mult, "DD%": dd * 100, "profit/DD": (mult - 1) / dd}
 
 
 def main():
@@ -124,7 +124,7 @@ def main():
     dn, tn = list(D.dir_names), list(D.ds.names)
     run = lambda P_rows, ph: ex.run(D, P_rows, feat, {}, cfg, phases[ph][2])
 
-    # điểm luật trên toàn bộ mẫu (thang đo chỉ đổi giá trị, không đổi thứ hạng)
+    # rule scores over the whole sample (the scaling only changes values, not ranks)
     dscore = {}
     for g, nm, f, sg in RULES:
         x = sg * D.xd[:, dn.index(f)].astype(np.float64)
@@ -137,28 +137,28 @@ def main():
     rows_ml, res, Ts = {}, [], {}
     for ph, (P, cut, _) in phases.items():
         T = run(sig_rows(P, cfg, cut), ph); Ts[(ph, "ML")] = T
-        m = metrics(T, risk); say(f"[{ph}] ML gốc: {m['trades']} lệnh, {m['tổng R']:.2f}R, R/lệnh {m['R/lệnh']:.3f}")
-        res.append({"phase": ph, "mode": "ML", "group": "ML", "rule": "ML gốc", **m})
-        # nhóm 0: random trên đúng giờ tín hiệu thật
+        m = metrics(T, risk); say(f"[{ph}] ML base: {m['trades']} trades, {m['total R']:.2f}R, R/trade {m['R/trade']:.3f}")
+        res.append({"phase": ph, "mode": "ML", "group": "ML", "rule": "ML base", **m})
+        # group 0: random on exactly the real signal hours
         base = sig_rows(P, cfg, cut); rng = np.random.default_rng(12345)
         rr = []
         for i in range(N_RANDOM):
             R = base.copy(); R["side"] = rng.choice([-1, 1], size=len(R))
             rr.append(metrics(run(R, ph), risk))
         RD = pd.DataFrame(rr)
-        pct = float((RD["R/lệnh"] < m["R/lệnh"]).mean() * 100)
-        say(f"[{ph}] Random (100 seed, {len(base)} tín hiệu): R/lệnh TB {RD['R/lệnh'].mean():.3f}, 5-95% "
-            f"[{RD['R/lệnh'].quantile(.05):.3f}, {RD['R/lệnh'].quantile(.95):.3f}]; tổng R TB {RD['tổng R'].mean():.1f} "
-            f"[{RD['tổng R'].quantile(.05):.1f}, {RD['tổng R'].quantile(.95):.1f}]; ML cao hơn {pct:.0f}% số seed; "
-            f"DD_R TB {RD['DD_R'].mean():.1f}")
+        pct = float((RD["R/trade"] < m["R/trade"]).mean() * 100)
+        say(f"[{ph}] Random (100 seed, {len(base)} signals): mean R/trade {RD['R/trade'].mean():.3f}, 5-95% "
+            f"[{RD['R/trade'].quantile(.05):.3f}, {RD['R/trade'].quantile(.95):.3f}]; mean total R {RD['total R'].mean():.1f} "
+            f"[{RD['total R'].quantile(.05):.1f}, {RD['total R'].quantile(.95):.1f}]; ML higher than {pct:.0f}% of seeds; "
+            f"DD_R mean {RD['DD_R'].mean():.1f}")
         RD.to_csv(OUT / f"random_{ph}.csv", index=False)
         res.append({"phase": ph, "mode": "A", "group": "0.Random", "rule": "mean 100 seed",
-                    **{k: RD[k].mean() for k in ("trades", "R/lệnh", "tổng R", "DD_R", "R/DD", "vốn x", "DD%")}})
-        # nhóm 4: LR
+                    **{k: RD[k].mean() for k in ("trades", "R/trade", "total R", "DD_R", "R/DD", "equity x", "DD%")}})
+        # group 4: LR
         lr = lr_scores(D, cfg, P, ph, say)
         T = run(sig_rows(with_scores(P, p_up=lr), cfg, cut), ph); Ts[(ph, "A", "4.LogReg", "LR")] = T
         res.append({"phase": ph, "mode": "A", "group": "4.LogReg", "rule": "LR C=1", **metrics(T, risk)})
-        # nhóm 1-3, mode A và B
+        # groups 1-3, mode A and B
         for g, nm, _, _ in RULES:
             x, s = dscore[(g, nm)]
             pu = squash(x[P["sample"].to_numpy()], s)
@@ -170,21 +170,21 @@ def main():
                 res.append({"phase": ph, "mode": "B", "group": g, "rule": f"{nm}|touch={tn_}", **metrics(T, risk)})
     R = pd.DataFrame(res); R.to_csv(OUT / "all_results.csv", index=False)
 
-    # đại diện mỗi nhóm: chọn theo R/lệnh trên DEV (mode A)
+    # representative of each group: chosen by R/trade on DEV (mode A)
     dev = R[(R.phase == "dev") & (R["mode"] == "A") & R.group.str[0].isin(list("1234"))]
-    pick = dev.loc[dev.groupby("group")["R/lệnh"].idxmax()][["group", "rule"]]
-    say("\nĐại diện mỗi nhóm (chọn theo R/lệnh trên dev, mode A):\n" + pick.to_string(index=False))
-    cols = ["group", "rule", "trades", "R/lệnh", "tổng R", "DD_R", "R/DD", "vốn x", "DD%", "quý âm"]
+    pick = dev.loc[dev.groupby("group")["R/trade"].idxmax()][["group", "rule"]]
+    say("\nRepresentative of each group (chosen by R/trade on dev, mode A):\n" + pick.to_string(index=False))
+    cols = ["group", "rule", "trades", "R/trade", "total R", "DD_R", "R/DD", "equity x", "DD%", "neg quarters"]
     for ph in ("dev", "test"):
-        say(f"\n== {ph.upper()} — MODE A (touch ML + hướng theo luật), tất cả luật")
+        say(f"\n== {ph.upper()} — MODE A (ML touch + rule-based direction), all rules")
         say(R[(R.phase == ph) & (R["mode"].isin(["ML", "A"]))][cols].round(3).to_string(index=False))
-        say(f"\n== {ph.upper()} — MODE B (touch luật + hướng luật)")
+        say(f"\n== {ph.upper()} — MODE B (rule-based touch + rule-based direction)")
         say(R[(R.phase == ph) & (R["mode"] == "B")][cols].round(3).to_string(index=False))
-        say(f"\n== {ph.upper()} — R theo năm (mode A)")
+        say(f"\n== {ph.upper()} — R by year (mode A)")
         yc = ["group", "rule"] + [f"R_{y}" for y in (2022, 2023, 2024, 2025, 2026)]
         say(R[(R.phase == ph) & (R["mode"].isin(["ML", "A"]))][yc].round(3).to_string(index=False))
 
-    # bootstrap cặp theo khối ngày
+    # paired day-block bootstrap
     rng = np.random.default_rng(777); bt = []
     for ph in ("dev", "test"):
         Tm = Ts[(ph, "ML")]
@@ -195,20 +195,20 @@ def main():
     B = pd.DataFrame(bt); B.to_csv(OUT / "bootstrap.csv", index=False)
     sel = B.merge(pick, on=["group", "rule"]).query("mode == 'A'")
     for ph in ("dev", "test"):
-        say(f"\n== {ph.upper()} bootstrap (ML - baseline, tổng R, khối {BLOCK} ngày, {N_BOOT} lần) — đại diện mỗi nhóm")
+        say(f"\n== {ph.upper()} bootstrap (ML - baseline, total R, {BLOCK}-day blocks, {N_BOOT} draws) — representative of each group")
         say(sel[sel.phase == ph][["group", "rule", "dR_total", "ci_lo", "ci_hi", "P_ml_gt"]].round(3).to_string(index=False))
-        say(f"\n== {ph.upper()} bootstrap — tất cả mode A")
+        say(f"\n== {ph.upper()} bootstrap — all mode A")
         say(B[(B.phase == ph) & (B["mode"] == "A")][["group", "rule", "dR_total", "ci_lo", "ci_hi", "P_ml_gt"]].round(3).to_string(index=False))
-        say(f"\n== {ph.upper()} bootstrap — tất cả mode B")
+        say(f"\n== {ph.upper()} bootstrap — all mode B")
         say(B[(B.phase == ph) & (B["mode"] == "B")][["group", "rule", "dR_total", "ci_lo", "ci_hi", "P_ml_gt"]].round(3).to_string(index=False))
 
-    # nhóm 5: Buy & Hold
+    # group 5: Buy & Hold
     t_dev0, t_test0 = pd.Timestamp("2022-01-01", tz="UTC"), pd.Timestamp("2025-01-01", tz="UTC")
-    say("\n== Buy & Hold BTC (100% vốn, không đòn bẩy) vs chiến lược (rủi ro 1%/lệnh)")
+    say("\n== Buy & Hold BTC (100% of capital, no leverage) vs the strategy (1% risk/trade)")
     for ph, a, b in (("dev", t_dev0, t_test0), ("test", t_test0, sr)):
         bh = buy_hold(a, b); m = metrics(Ts[(ph, "ML")], risk)
-        say(f"[{ph}] B&H {a.date()} -> {b.date()}: vốn x{bh['vốn x']:.3f}, DD {bh['DD%']:.1f}%, (lãi)/DD {bh['lãi/DD']:.2f} | "
-            f"ML: vốn x{m['vốn x']:.3f}, DD {m['DD%']:.1f}%, (lãi)/DD {(m['vốn x']-1)/(m['DD%']/100):.2f}")
+        say(f"[{ph}] B&H {a.date()} -> {b.date()}: equity x{bh['equity x']:.3f}, DD {bh['DD%']:.1f}%, (profit)/DD {bh['profit/DD']:.2f} | "
+            f"ML: equity x{m['equity x']:.3f}, DD {m['DD%']:.1f}%, (profit)/DD {(m['equity x']-1)/(m['DD%']/100):.2f}")
     (OUT / "report.txt").write_text("\n".join(lines), encoding="utf-8")
 
 

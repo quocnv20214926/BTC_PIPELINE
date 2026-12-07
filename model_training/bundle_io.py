@@ -1,9 +1,9 @@
-"""Định dạng bundle KHÔNG dùng pickle (zip): meta.json + history.npz + file XGBoost JSON + ONNX + mảng số của bộ tiền xử lý.
+"""Pickle-free bundle format (zip): meta.json + history.npz + XGBoost JSON files + ONNX + numeric arrays of the preprocessor.
 
-Lý do: joblib/pickle gắn với phiên bản Python / pandas / sklearn (nạp lại ở môi trường khác có thể hỏng hoặc chạy mã tuỳ ý).
-Định dạng zip chỉ chứa JSON, mảng numpy (np.load allow_pickle=False), XGBoost JSON và ONNX; bộ tiền xử lý (QuantileTransformer)
-được lưu bằng các mảng quantiles / references và dựng lại, cho kết quả giống hệt. write_bundle nhận dict đúng cấu trúc của bundle
-joblib cũ (strategy_h1.export_bundle) và read_bundle trả về đúng cấu trúc đó, nên phần còn lại của code không đổi.
+Reason: joblib/pickle is tied to the Python / pandas / sklearn version (loading in another environment may break or run arbitrary code).
+The zip format contains only JSON, numpy arrays (np.load allow_pickle=False), XGBoost JSON and ONNX; the preprocessor (QuantileTransformer)
+is stored as quantiles / references arrays and rebuilt, giving identical results. write_bundle accepts a dict with exactly the structure of the old
+joblib bundle (strategy_h1.export_bundle) and read_bundle returns exactly that structure, so the rest of the code is unchanged.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def _nn_node(z: zipfile.ZipFile, node: dict, base: str) -> dict:
 
 
 def write_bundle(raw: dict, path) -> Path:
-    """raw: dict của bundle (format portable-v2). Ghi nguyên tử (file tạm rồi đổi tên)."""
+    """raw: bundle dict (portable-v2 format). Atomic write (temp file, then rename)."""
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
@@ -85,7 +85,7 @@ def read_bundle(path) -> dict:
     with zipfile.ZipFile(path) as z:
         meta = json.loads(z.read("meta.json"))
         if meta.get("container") != CONTAINER:
-            raise ValueError(f"{path}: container {meta.get('container')!r} không được hỗ trợ")
+            raise ValueError(f"{path}: container {meta.get('container')!r} is not supported")
         h = _load_npz(z.read("history.npz"))
         raw = {k: v for k, v in meta.items() if k not in ("container", "history_columns", "models")}
         raw["history"] = pd.DataFrame({c: h[c] for c in meta["history_columns"]})
@@ -99,7 +99,7 @@ def read_bundle(path) -> dict:
 
 
 def load_raw(path) -> dict:
-    """Cấu trúc thô của bundle từ zip hoặc joblib cũ (dùng cho refresh_bundle, chuyển đổi)."""
+    """Raw bundle structure from a zip or an old joblib (used by refresh_bundle and the conversion)."""
     if is_zip_bundle(path):
         return read_bundle(path)
     import joblib
@@ -107,7 +107,7 @@ def load_raw(path) -> dict:
 
 
 def save_raw(raw: dict, path) -> Path:
-    """Ghi theo đuôi file: .zip -> định dạng không pickle; khác -> joblib (chỉ để tương thích bundle cũ)."""
+    """Write according to the file extension: .zip -> pickle-free format; otherwise -> joblib (only for compatibility with old bundles)."""
     if str(path).endswith(".zip"):
         return write_bundle(raw, path)
     import joblib

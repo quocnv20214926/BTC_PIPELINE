@@ -1,11 +1,11 @@
 """Gọi LLM cho từng ngày và từng nhánh thử nghiệm; lưu nguyên câu trả lời. Chạy lại thì bỏ qua ngày đã có.
 
-Chạy từ gốc BTC_PIPELINE (đã bật .venv, đã `pip install anthropic pyarrow`):
+Chạy từ gốc BTC_PIPELINE (đã bật .venv, đã `pip install openai pyarrow`):
     python llm_branch/llm/run_llm.py --arm E1 --split dev --dry-run      # xem prompt mẫu + ước lượng token, không gọi API
     python llm_branch/llm/run_llm.py --arm E0,E1 --split dev
     python llm_branch/llm/run_llm.py --arm all --split dev
     python llm_branch/llm/run_llm.py --arm E1 --split leak               # = thử nghiệm E7
-    python llm_branch/llm/run_llm.py --arm E1 --split test --model claude-haiku-5-5   # đối chiếu model mới
+    python llm_branch/llm/run_llm.py --arm E1 --split test --model gpt-5.6-luna      # chọn model (mặc định: LLM_MODEL)
 
 Giai đoạn (theo model, xem config.MODELS): leak = 182 ngày trước eval_start; dev = [eval_start, dev_end);
 test = [dev_end, ngày có bản tin mới nhất]. Có thể ghi đè bằng --start / --end (YYYY-MM-DD, end không tính).
@@ -25,6 +25,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import client as llm  # noqa: E402
 import config  # noqa: E402
 import data  # noqa: E402
 import prompts  # noqa: E402
@@ -52,17 +53,6 @@ def done_keys(path: Path) -> set[str]:
     return {json.loads(l)["key"] for l in path.open(encoding="utf-8") if l.strip()}
 
 
-def text_of(msg) -> str:
-    return "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text").strip()
-
-
-def call(client, model_id: str, system: str, user: str) -> tuple[str, dict]:
-    r = client.messages.create(model=model_id, max_tokens=config.MAX_TOKENS, system=system,
-                               messages=[{"role": "user", "content": user}])
-    return text_of(r), {"input_tokens": r.usage.input_tokens, "output_tokens": r.usage.output_tokens,
-                        "stop_reason": r.stop_reason}
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", required=True, help="E0..E6, nhiều nhánh cách nhau dấu phẩy, hoặc all")
@@ -84,8 +74,8 @@ def main():
     ctx = prompts.Context()
     client = None
     if not a.dry_run:
-        import anthropic
-        client = anthropic.Anthropic(api_key=config.api_key(), max_retries=6)
+        llm.check_model(m)
+        client = llm.make_client()
 
     for arm in arms:
         reps = a.repeats or prompts.ARMS[arm].get("repeats", 1)
@@ -114,7 +104,7 @@ def main():
 
         def work(job):
             D, rep, sha, key, system, user = job
-            txt, usage = call(client, m, system, user)
+            txt, usage = llm.call(client, m, system, user)
             p = prompts.parse_response(txt)
             return {"key": key, "model": m, "arm": arm, "day": f"{D:%Y-%m-%d}", "repeat": rep, "prompt_sha": sha,
                     "prompt_version": prompts.PROMPT_VERSION, **p, "raw": txt, **usage,

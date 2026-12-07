@@ -1,9 +1,9 @@
-"""BTCUSDT - model TOUCH: xác suất giá chạm +b HOẶC -b trong H nến tới (tính từ open[t+1]).
+"""BTCUSDT - TOUCH model: probability that price touches +b OR -b within the next H candles (measured from open[t+1]).
 
-Dùng cho chiến lược H1 (strategy_h1.py): nến 1h, H = 8, b = clip(sigma_EWM168 * sqrt(8), 1%, 5%).
-Phần này chỉ chứa: chuẩn hoá nến, funding, pivot ZigZag (nhân quả), nhãn, feature touch, dataset, XGBoost touch
-(trọng số thời gian + temperature scaling). Walk-forward, tín hiệu, backtest: strategy_h1.py.
-Feature touch: xem touch_features; tất cả tính tại lúc nến quyết định đóng, chỉ dùng dữ liệu đã biết.
+Used by the H1 strategy (strategy_h1.py): 1h candles, H = 8, b = clip(sigma_EWM168 * sqrt(8), 1%, 5%).
+This part only contains: candle normalisation, funding, ZigZag pivots (causal), labels, touch features, dataset, XGBoost touch
+(time weights + temperature scaling). Walk-forward, signals, backtest: strategy_h1.py.
+Touch features: see touch_features; everything is computed at the close of the decision candle, using only known data.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-try:  # numba: các vòng lặp pivot từ vài phút xuống vài giây
+try:  # numba: pivot loops go from minutes down to seconds
     from numba import njit
 except ImportError:  # pragma: no cover
     def njit(*args, **kwargs):
@@ -28,11 +28,11 @@ TAKER_COLUMNS = ("taker_buy_base_volume", "taker_buy_base_asset_volume", "taker_
 TOUCH_GROUPS = ("window", "legs", "relations", "positions", "channel", "levels", "context")
 FUNDING_FILE = "BTCUSDT_funding.csv"
 FUNDING_COLUMNS = ("funding_rate", "funding_mean_3", "funding_z_90", "funding_dev_90")
-WINDOWS = (4, 8, 12, 24)          # cửa sổ (nến)
-POSITIONS = 2                     # khoảng cách tới 2 pivot đã xác nhận gần nhất
-LEGS = 5                          # 5 sóng đã hoàn tất gần nhất
-LEVEL_PIVOTS = 5                  # levels: 5 pivot gần nhất + pivot đang hình thành
-FEATURE_HISTORY_BARS = 1440       # mẫu cần 1440 + H nến liên tục phía trước (giữ đúng tập mẫu của các thử nghiệm)
+WINDOWS = (4, 8, 12, 24)          # windows (candles)
+POSITIONS = 2                     # distance to the 2 nearest confirmed pivots
+LEGS = 5                          # the 5 most recent completed legs
+LEVEL_PIVOTS = 5                  # levels: the 5 nearest pivots + the pivot being formed
+FEATURE_HISTORY_BARS = 1440       # a sample needs 1440 + H contiguous candles before it (keeps the exact sample set of the experiments)
 
 
 @dataclass
@@ -98,12 +98,12 @@ class Config:
 
     @property
     def gap_lookback(self) -> int:
-        """Đoạn nến dài nhất phía trước mẫu phải liền mạch (có nến thiếu trong đoạn này thì bỏ mẫu)."""
+        """The longest stretch of candles before a sample must be contiguous (a missing candle in this stretch drops the sample)."""
         return max(self.lookback_bars, FEATURE_HISTORY_BARS + self.barrier_horizon, self.trend_long_bars)
 
 
 # --------------------------------------------------------------------------- #
-# Nến, funding
+# Candles, funding
 # --------------------------------------------------------------------------- #
 
 
@@ -210,7 +210,7 @@ def prepare_candles(df: pd.DataFrame, bar_minutes: int) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- #
-# Pivot ZigZag (nhân quả) và nhãn
+# ZigZag pivots (causal) and labels
 # --------------------------------------------------------------------------- #
 
 
@@ -297,12 +297,12 @@ def _developing_kernel(high, low, confirm, kinds):
 
 
 def make_labels(open_, high, low, close, ts, barrier, horizon, chunk: int | None = None) -> dict:
-    """Từ open[t+1], trên các nến t+1..t+H.
+    """From open[t+1], over candles t+1..t+H.
 
-    y_touch    1 nếu chạm +b hoặc -b
-    first      +1 chạm +b trước, -1 chạm -b trước, 0 cả hai trong cùng một nến, 0 nếu không chạm (xem y_touch)
-    t_first    số nến tới lần chạm đầu (H+1 nếu không chạm)
-    r_end      close[t+H] / open[t+1] - 1, đơn vị barrier
+    y_touch    1 if +b or -b is touched
+    first      +1 touched +b first, -1 touched -b first, 0 both in the same candle, 0 if not touched (see y_touch)
+    t_first    number of candles until the first touch (H+1 if not touched)
+    r_end      close[t+H] / open[t+1] - 1, in barrier units
     """
     m = len(ts)
     chunk = chunk or max(1_000, 2_400_000 // horizon)
@@ -404,18 +404,18 @@ def completed_legs(pivots: pd.DataFrame, bf: dict, pre: dict) -> dict:
 
 
 def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config):
-    """Feature touch (không có hướng) tại các nến quyết định ts. known_end[i] = số pivot đã xác nhận tới ts[i].
-      context    sigma 1h / 30 ngày, xu hướng 1 / 5 ngày (có dấu và trị tuyệt đối), giờ / thứ, mức sigma, b, b / s,
-                 rvol (z-score bền của log volume so với 1 ngày), cường độ / cỡ lệnh, |funding|
-      window     cửa sổ WINDOWS nến: độ dời, efficiency ratio, biến động thực, spike, khoảng cách tới đỉnh / đáy, biên độ
-      positions  khoảng cách (thời gian, giá) tới POSITIONS pivot đã xác nhận gần nhất
-      legs       LEGS sóng đã hoàn tất + sóng hiện tại (c1) + đoạn hồi (c2) + tỉ lệ hồi
-      relations  tỉ lệ độ dài / thời gian giữa c1-l1, l1-l2, l2-l3
-      channel    độ rộng / độ hội tụ kênh 2 đỉnh + 2 đáy gần nhất
-      levels     khoảng cách tới mức pivot gần nhất trên / dưới (LEVEL_PIVOTS pivot + pivot đang hình thành), mật độ mức
-    Đơn vị: s = sigma * sqrt(H) (biên độ 8h kỳ vọng), rb = b / s."""
+    """Touch features (non-directional) at the decision candles ts. known_end[i] = number of pivots confirmed up to ts[i].
+      context    1h sigma / 30 days, trend 1 / 5 days (signed and absolute), hour / weekday, sigma level, b, b / s,
+                 rvol (robust z-score of log volume versus 1 day), intensity / trade size, |funding|
+      window     WINDOWS-candle windows: displacement, efficiency ratio, realised volatility, spike, distance to high / low, range
+      positions  distance (time, price) to the POSITIONS nearest confirmed pivots
+      legs       LEGS completed legs + current leg (c1) + retracement (c2) + retracement ratio
+      relations  length / time ratios between c1-l1, l1-l2, l2-l3
+      channel    width / convergence of the channel of the 2 nearest highs + 2 lows
+      levels     distance to the nearest pivot level above / below (LEVEL_PIVOTS pivots + the pivot being formed), level density
+    Units: s = sigma * sqrt(H) (expected 8h range), rb = b / s."""
     H, L = cfg.barrier_horizon, cfg.lookback_bars
-    NP = max(LEVEL_PIVOTS, 4, POSITIONS)          # số pivot đã xác nhận cần cho positions / channel / levels
+    NP = max(LEVEL_PIVOTS, 4, POSITIONS)          # number of confirmed pivots needed for positions / channel / levels
     sigma, logc = bf["sigma"], bf["logc"]
     high, low, close = (df[k].to_numpy(np.float64) for k in ("high", "low", "close"))
     pivot_idx = pivots["pivot_idx"].to_numpy(np.int64)
@@ -424,7 +424,7 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
     dev_idx, dev_price = _developing_kernel(high, low, pivots["confirm_idx"].to_numpy(np.int64),
                                             pivots["kind"].to_numpy(np.int64))
     if int(known_end.min()) < max(NP, LEGS + 1):
-        raise ValueError("touch_features: chưa đủ pivot đã xác nhận ở mẫu đầu (tăng pivot_count)")
+        raise ValueError("touch_features: not enough confirmed pivots at the first sample (increase pivot_count)")
     close_t, sig_t = close[ts], sigma[ts]
     s = sig_t * math.sqrt(H)
     barrier = bar_barrier[ts]
@@ -444,7 +444,7 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
         if with_duration:
             add(f"{prefix}_dur", st["dur"] / H, group)
 
-    # ---- context (như v2 + rvol)
+    # ---- context (as in v2 + rvol)
     for name in ("sigma_ratio", "trend_1d_z", "trend_5d_z", "hour_sin", "hour_cos", "dow_sin", "dow_cos"):
         add(name, bf[name][ts], "context")
     add("log_sigma", np.log(sig_t), "context")
@@ -464,7 +464,7 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
     if "funding_rate" in df.columns:
         add("funding_abs", np.abs(df["funding_rate"].to_numpy(np.float64))[ts] * 1e4, "context")
 
-    # ---- window: 4 / 8 / 12 / 24 nến
+    # ---- window: 4 / 8 / 12 / 24 candles
     for k in WINDOWS:
         if k > L:
             continue
@@ -477,7 +477,7 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
         add(f"w{k}_dn", dn, "window")
         add(f"w{k}_rng", up + dn, "window")
 
-    # ---- positions: 2 pivot đã xác nhận gần nhất
+    # ---- positions: the 2 nearest confirmed pivots
     sel = known_end[:, None] - NP + np.arange(NP)[None, :]
     pi, pp, pk = pivot_idx[sel], pivot_price[sel], pivot_kind[sel]
     X = (pi - ts[:, None]) / H
@@ -488,7 +488,7 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
     for j in range(1, POSITIONS + 1):
         add(f"pos{j}_r", np.hypot(X[:, NP - j], Y[:, NP - j]), "positions")
 
-    # ---- legs: 5 sóng đã hoàn tất + sóng hiện tại
+    # ---- legs: 5 completed legs + the current leg
     legs = completed_legs(pivots, bf, pre)
     leg_info: dict[str, dict] = {}
     for j in range(1, LEGS + 1):
@@ -506,14 +506,14 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
     add("retrace_now", -disp2 / disp1, "legs")
     leg_info["c1"] = {"disp": disp1, "dur": st1["dur"]}
 
-    # ---- relations (giữ nguyên)
+    # ---- relations (unchanged)
     for x_leg, y_leg in (("c1", "l1"), ("l1", "l2"), ("l2", "l3")):
         a_, b_ = leg_info[x_leg], leg_info[y_leg]
         add(f"rel_{x_leg}_{y_leg}_size",
             np.log(np.maximum(np.abs(a_["disp"]), 1e-9) / np.maximum(np.abs(b_["disp"]), 1e-9)), "relations")
         add(f"rel_{x_leg}_{y_leg}_time", np.log(a_["dur"] / b_["dur"]), "relations")
 
-    # ---- channel (giữ nguyên: 4 pivot cuối)
+    # ---- channel (unchanged: last 4 pivots)
     hi_last = pk[:, -1] == 1
     hi_prev = pk[:, -3] == 1
     x_h1, y_h1 = np.where(hi_last, X[:, -1], X[:, -2]), np.where(hi_last, Y[:, -1], Y[:, -2])
@@ -531,7 +531,7 @@ def touch_features(df, pivots, bf, pre, bar_barrier, ts, known_end, cfg: Config)
     add("ch_width", np.clip(width0 / rb, -20.0, 20.0), "channel")
     add("ch_conv", np.clip(conv, -20.0, 20.0), "channel")
 
-    # ---- levels: 5 pivot gần nhất + pivot đang hình thành
+    # ---- levels: the 5 nearest pivots + the pivot being formed
     ys = np.column_stack([Y[:, NP - LEVEL_PIVOTS:], yd])
     above = np.where(ys > 0, ys, np.inf).min(axis=1) / rb
     below = np.where(ys < 0, -ys, np.inf).min(axis=1) / rb
@@ -559,12 +559,12 @@ class Dataset:
     x: np.ndarray
     names: tuple[str, ...]
     feature_groups: dict
-    labels: dict | None            # None ở chế độ live
+    labels: dict | None            # None in live mode
 
 
 def build_dataset(df: pd.DataFrame, pivots: pd.DataFrame, cfg: Config, live: bool = False,
                   live_last: int | None = None) -> Dataset:
-    """Feature nhân quả tại lúc nến quyết định đóng (+ nhãn nếu không phải live)."""
+    """Causal features at the close of the decision candle (+ labels if not live)."""
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         return _build_dataset(df, pivots, cfg, live, live_last)
 
@@ -645,7 +645,7 @@ def raw_proba(models: dict, x: np.ndarray) -> np.ndarray:
 
 
 def predict_touch(models: dict, x: np.ndarray) -> np.ndarray:
-    """P(touch) đã hiệu chỉnh (temperature scaling)."""
+    """Calibrated P(touch) (temperature scaling)."""
     return sigmoid(logit(raw_proba(models, x)) / max(models["T_touch"], 1e-4))
 
 

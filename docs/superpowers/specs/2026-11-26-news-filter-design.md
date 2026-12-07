@@ -1,153 +1,153 @@
-# Thiết kế: bộ lọc tin cho nhánh LLM (2026-11-26)
+# Design: news filter for the LLM branch (2026-11-26)
 
-## 1. Mục đích
-Nhánh LLM chạy mỗi ngày lúc 00:00 UTC. LLM đọc tin uy tín của 7 ngày trước và nhận định xu hướng BTC 7 ngày tới: tăng, giảm hoặc không rõ. Nhận định này giới hạn chiến lược H1: tín hiệu H1 ngược chiều với nhận định thì chỉ được tối đa 1 lệnh, thay vì 5.
+## 1. Purpose
+The LLM branch runs every day at 00:00 UTC. The LLM reads reputable news from the previous 7 days and gives a view on the BTC trend for the next 7 days: up, down, or unclear. This view constrains the H1 strategy: an H1 signal opposing the view is allowed at most 1 trade instead of 5.
 
-Bộ lọc tin là bước nằm giữa dữ liệu thô và LLM. Mỗi ngày D, nó chọn từ ba nguồn (Fed, FRED, CoinDesk) những tin đáng đọc trong cửa sổ [D − 7 ngày, D), rồi gom thành **một bản tin (digest)** gửi cho LLM.
+The news filter is the step between the raw data and the LLM. For each day D, it selects, from three sources (Fed, FRED, CoinDesk), the news worth reading in the window [D − 7 days, D), then assembles it into **one digest** sent to the LLM.
 
-**Lý do cần bộ lọc** (không phải để tiết kiệm chi phí: mỗi cửa sổ 7 ngày chưa lọc chỉ khoảng 25–40 nghìn token):
-- **Bỏ nhiễu:** bài ý kiến, cập nhật chỉ số, tin altcoin, tin trùng.
-- **Trả lời hội đồng:** mỗi tin được chọn vì một lý do giải thích được và kiểm chứng được. Yêu cầu của người dùng: lọc theo **mức tác động thật** của tin, tránh chọn tin chỉ tình cờ trùng với biến động giá.
+**Why a filter is needed** (not to save cost: an unfiltered 7-day window is only about 25–40 thousand tokens):
+- **Remove noise:** opinion pieces, index updates, altcoin news, duplicates.
+- **Answer the committee:** every item is selected for an explainable, verifiable reason. The user's requirement: filter by the **real impact** of the news, avoiding picking news that merely happens to coincide with price moves.
 
-## 2. Mục tiêu, không làm, và những gì không được xảy ra
-**Mục tiêu**
-- Bản tin mỗi ngày gọn (khoảng 8–15 nghìn token), ưu tiên tin có tác động đã được chứng minh trên dữ liệu.
-- Mỗi tin trong bản tin có kèm lý do được chọn: nhóm tin, trọng số, nguồn.
-- Có bảng bằng chứng (mục 4) để đưa vào đồ án: nhóm tin nào làm BTC biến động bất thường, có kiểm định thống kê.
-- Thiết kế dùng lại được cho kênh Telegram sau này: chỉ cần thêm bộ phân nhóm tiếng Việt.
+## 2. Goals, non-goals, and what must not happen
+**Goals**
+- A compact daily digest (about 8–15 thousand tokens) that prioritizes news with impact proven on data.
+- Each item in the digest carries the reason it was selected: category, weight, source.
+- An evidence table (section 4) for the thesis: which news categories make BTC move abnormally, with statistical tests.
+- A design reusable for the Telegram channel later: only a Vietnamese-language categorizer needs to be added.
 
-**Không làm (trong phần này)**
-- Không gọi LLM, kể cả LLM nhỏ để chấm điểm.
-- Không dự báo hướng và không gán nhãn tăng/giảm. Bộ lọc chỉ đo độ lớn tác động; hướng là việc của LLM.
-- Không đánh giá kết quả giao dịch. Phần đó làm sau khi có nhận định của LLM.
+**Non-goals (in this part)**
+- No LLM calls, not even a small LLM for scoring.
+- No direction forecasting and no up/down labeling. The filter only measures the magnitude of impact; direction is the LLM's job.
+- No evaluation of trading results. That is done later, once the LLM's views are available.
 
-**Không được xảy ra (nếu xảy ra thì coi như thất bại, dù code vẫn chạy)**
-- **Nhìn tương lai.** Bản tin ngày D chỉ dùng tin có `avail_utc < D`. Trọng số các nhóm tin chỉ được đo trên giai đoạn hiệu chỉnh (mục 4), không bao giờ dùng giá sau giai đoạn này.
-- **Giữ nhầm nhóm tin chỉ tường thuật giá vừa xảy ra** (kiểu "Bitcoin drops to $92K") chỉ vì sau tin đó giá vẫn còn biến động.
-- **Gọi một nhóm là "có tác động" chỉ vì tin của nó ra vào giờ thị trường Mỹ**, giờ vốn biến động mạnh. Phải so với cùng khung giờ trong tuần.
+**What must not happen (if it does, it counts as a failure even though the code runs)**
+- **Look-ahead.** The digest for day D only uses news with `avail_utc < D`. Category weights are measured only on the calibration period (section 4), never using prices after this period.
+- **Keeping a category that merely reports a price move that just happened** (such as "Bitcoin drops to $92K") only because price stays volatile after the news.
+- **Calling a category "impactful" only because its news comes out during US market hours**, which are naturally volatile. It must be compared against the same time slot in other weeks.
 
-## 3. Bước A: làm sạch và phân nhóm (theo quy tắc)
+## 3. Step A: cleaning and categorization (rule-based)
 
 **Fed**
-- Luôn giữ thông cáo FOMC (`press_monetary` có "FOMC statement") và biên bản FOMC.
-- Phát biểu và điều trần: chỉ giữ của Chủ tịch, Phó Chủ tịch và các Thống đốc, với tiêu đề về kinh tế hoặc chính sách tiền tệ (outlook, inflation, monetary policy, labor market, economy). Bỏ các bài về giám sát ngân hàng, ngân hàng cộng đồng, lời chào mừng sự kiện.
-- Thông cáo khác (biên bản họp lãi suất chiết khấu...): nhóm riêng. Bước B quyết định giữ hay bỏ.
-- Rút gọn văn bản dài:
-  - thông cáo FOMC: giữ nguyên;
-  - biên bản FOMC: chỉ lấy phần nhận định kinh tế và quyết định chính sách, tối đa khoảng 2.000 từ;
-  - phát biểu: khoảng 800 từ đầu.
+- Always keep the FOMC statement (`press_monetary` containing "FOMC statement") and the FOMC minutes.
+- Speeches and testimony: keep only those of the Chair, Vice Chair, and Governors, with titles about the economy or monetary policy (outlook, inflation, monetary policy, labor market, economy). Drop items on bank supervision, community banks, and event welcome remarks.
+- Other releases (discount rate meeting minutes, ...): a separate category. Step B decides whether to keep or drop it.
+- Shorten long texts:
+  - FOMC statement: keep in full;
+  - FOMC minutes: take only the economic assessment and policy decision sections, at most about 2,000 words;
+  - speeches: the first ~800 words.
 
 **FRED**
-- Giữ cả 12 chỉ số.
-- Mỗi lần công bố viết thành một dòng: tên, kỳ, giá trị, thay đổi so với kỳ trước, và thay đổi của kỳ trước nữa. Ví dụ: "CPI tháng 10/2026: +0.35% m/m (tháng trước +0.65%)".
-- Mọi con số là **bản công bố lần đầu** (ALFRED, `output_type=4`). Thay đổi của kỳ trước nữa lấy từ dòng công bố trước đó trong cùng tệp, cũng là số công bố lần đầu. Như vậy LLM chỉ thấy những gì thị trường biết vào ngày D, không bị số điều chỉnh về sau làm rò rỉ tương lai.
+- Keep all 12 indicators.
+- Write each release as one line: name, period, value, change versus the previous period, and the change of the period before that. Example: "CPI Oct 2026: +0.35% m/m (previous month +0.65%)".
+- All figures are **first releases** (ALFRED, `output_type=4`). The change for the period before last comes from the previous release line in the same file, also a first-release figure. This way the LLM only sees what the market knew on day D, with no leakage of the future through later revisions.
 
 **CoinDesk**
-- Bỏ các mục `opinion`, `coindesk-indices`, `consensus-*`, `learn`, `web3`, `consensus-magazine`.
-- Bỏ các tiêu đề "CoinDesk 20 Performance Update" và tin tài trợ.
-- Gộp tin trùng: hai tiêu đề trong vòng 24h có độ trùng từ (Jaccard trên từ, sau khi bỏ từ dừng) ≥ 0.6 thì giữ tin đến trước.
+- Drop the `opinion`, `coindesk-indices`, `consensus-*`, `learn`, `web3`, and `consensus-magazine` sections.
+- Drop "CoinDesk 20 Performance Update" headlines and sponsored news.
+- Merge duplicates: two headlines within 24h with word overlap (Jaccard over words, after removing stop words) ≥ 0.6 keep the earlier item.
 
-**Phân nhóm**
-Mỗi tin được gán đúng một nhóm theo quy tắc từ khoá. Quy tắc áp theo thứ tự ưu tiên, nhóm đầu tiên khớp được chọn.
+**Categorization**
+Each item is assigned exactly one category by keyword rules. Rules are applied in priority order; the first matching category is chosen.
 
-| Nhóm | Nguồn | Ví dụ |
+| Category | Source | Examples |
 |---|---|---|
-| fomc_decision | Fed | Thông cáo FOMC |
-| fomc_minutes | Fed | Biên bản FOMC |
-| fed_speech_chair | Fed | Phát biểu/điều trần của Chủ tịch |
-| fed_speech_other | Fed | Phát biểu của Phó Chủ tịch, Thống đốc về kinh tế |
-| fed_other | Fed | Thông cáo khác |
+| fomc_decision | Fed | FOMC statement |
+| fomc_minutes | Fed | FOMC minutes |
+| fed_speech_chair | Fed | Chair's speeches/testimony |
+| fed_speech_other | Fed | Vice Chair and Governors' speeches on the economy |
+| fed_other | Fed | Other releases |
 | us_inflation | FRED | CPI, core CPI, PCE, core PCE, PPI |
-| us_labor | FRED | NFP, thất nghiệp, đơn trợ cấp, JOLTS |
-| us_activity | FRED | Bán lẻ, GDP, UMich |
-| cd_etf_flows | CoinDesk | ETF, dòng tiền, BlackRock, IBIT |
-| cd_macro_fed | CoinDesk | Fed, lãi suất, lạm phát, Powell, Treasury, DXY |
-| cd_regulation | CoinDesk | SEC, CFTC, luật, quy định, Quốc hội, stablecoin bill |
-| cd_geopolitics_trade | CoinDesk | thuế quan, chiến tranh, trừng phạt, Trump (chính sách) |
-| cd_institutional | CoinDesk | quỹ, doanh nghiệp mua BTC (Strategy/MicroStrategy...), ngân hàng |
-| cd_exchange_security | CoinDesk | sàn, hack, phá sản, thanh lý lớn |
-| cd_market_report | CoinDesk | tường thuật giá: "drops to", "rises", "hits", Daybook, First Mover |
+| us_labor | FRED | NFP, unemployment, jobless claims, JOLTS |
+| us_activity | FRED | Retail sales, GDP, UMich |
+| cd_etf_flows | CoinDesk | ETF, fund flows, BlackRock, IBIT |
+| cd_macro_fed | CoinDesk | Fed, interest rates, inflation, Powell, Treasury, DXY |
+| cd_regulation | CoinDesk | SEC, CFTC, laws, regulation, Congress, stablecoin bill |
+| cd_geopolitics_trade | CoinDesk | tariffs, war, sanctions, Trump (policy) |
+| cd_institutional | CoinDesk | funds, companies buying BTC (Strategy/MicroStrategy...), banks |
+| cd_exchange_security | CoinDesk | exchanges, hacks, bankruptcies, large liquidations |
+| cd_market_report | CoinDesk | price reports: "drops to", "rises", "hits", Daybook, First Mover |
 | cd_derivatives_onchain | CoinDesk | funding, options, open interest, on-chain, miners |
-| cd_altcoin_only | CoinDesk | chỉ nói về altcoin, không nhắc BTC hay thị trường chung |
-| cd_other | CoinDesk | còn lại |
+| cd_altcoin_only | CoinDesk | only about altcoins, no mention of BTC or the broad market |
+| cd_other | CoinDesk | everything else |
 
-Danh sách từ khoá đầy đủ nằm trong code. Bảng thống kê nhóm (mục 4) cho phép kiểm tra lại cách phân nhóm.
+The full keyword list is in the code. The category statistics table (section 4) allows the categorization to be re-checked.
 
-## 4. Bước B: đo tác động thật để gán trọng số nhóm
+## 4. Step B: measuring real impact to assign category weights
 
-**Giai đoạn hiệu chỉnh:** 2024-01-01 → 2024-12-31. Chỉ dùng giai đoạn này. Các giai đoạn sau để dành cho dev và test của nhánh LLM, nên không bị đụng tới.
+**Calibration period:** 2024-01-01 → 2024-12-31. Only this period is used. Later periods are reserved for the dev and test of the LLM branch, so they are not touched.
 
-**Độ chính xác của `avail_utc`** (đã kiểm tra trên dữ liệu ngày 26/11):
-- **FRED:** ngày công bố lần đầu lấy từ ALFRED, cộng giờ công bố thực tế (08:30 ET; UMich và JOLTS 10:00 ET). Đây là giờ thật, không phải nửa đêm.
-- **CoinDesk:** giờ đăng gốc (`published`), đọc được ở 100% số bài. Cờ `edited_late` chỉ cho biết ngày sửa đổi muộn hơn, không ảnh hưởng `avail_utc`.
-- **Fed:** thông cáo có giờ ghi trên văn bản. Biên bản FOMC: ngày họp + 21 ngày, 14:00 ET. Phát biểu: 23:59 ET (không biết giờ thật).
-- **Xử lý trong phép đo:** phát biểu Fed không có giờ thật nên không đo với cửa sổ 4h. Nhóm này chỉ được báo cáo `post_24h` tính từ đầu ngày hôm sau, và luôn được giữ vì là nguồn chính thức.
+**Accuracy of `avail_utc`** (checked on data as of 26 Nov):
+- **FRED:** the first-release date comes from ALFRED, plus the actual release time (08:30 ET; UMich and JOLTS 10:00 ET). This is the real time, not midnight.
+- **CoinDesk:** the original publication time (`published`), readable for 100% of articles. The `edited_late` flag only indicates that the edit date is later; it does not affect `avail_utc`.
+- **Fed:** statements have a time written in the document. FOMC minutes: meeting date + 21 days, 14:00 ET. Speeches: 23:59 ET (the real time is unknown).
+- **Handling in the measurement:** Fed speeches have no real time, so they are not measured with the 4h window. This category is only reported as `post_24h`, counted from the start of the next day, and is always kept because it is an official source.
 
-**Thước đo tác động, cho mỗi tin tại thời điểm t = `avail_utc`, dùng nến 5m:**
-- **post:** |log(P(t + 4h) / P(t))| / σ_4h(t). Trong đó σ_4h(t) là độ lệch chuẩn lợi suất 4h, ước lượng từ lợi suất 5m của 7 ngày trước t: σ_5m · √48.
-- **pre:** cùng công thức trên [t − 4h, t]. Dùng để nhận ra tin tường thuật giá đã xảy ra.
-- **post_24h:** như post nhưng với 24h. Chỉ báo cáo, không dùng để chọn.
+**Impact measures, for each item at time t = `avail_utc`, using 5m candles:**
+- **post:** |log(P(t + 4h) / P(t))| / σ_4h(t). Here σ_4h(t) is the standard deviation of 4h returns, estimated from the 5m returns of the 7 days before t: σ_5m · √48.
+- **pre:** the same formula over [t − 4h, t]. Used to recognize news reporting a price move that has already happened.
+- **post_24h:** like post but with 24h. Reported only, not used for selection.
 
-**Mốc so sánh để tránh "trùng hợp":**
-- Với mỗi tin, lấy các thời điểm cùng thứ trong tuần và cùng giờ (theo phút) trong ±4 tuần, bỏ những thời điểm có tin cùng nhóm trong ±4h.
-- Tính post/pre của các thời điểm đó. Mốc của tin là trung bình của chúng. Cách này loại bỏ việc tin ra đúng giờ thị trường Mỹ vốn đã biến động mạnh.
+**Baseline to avoid "coincidence":**
+- For each item, take the moments with the same day of week and the same time of day (to the minute) within ±4 weeks, excluding moments with same-category news within ±4h.
+- Compute post/pre at those moments. The item's baseline is their average. This removes the effect of news landing exactly in US market hours, which are already volatile.
 
-**Chỉ số của mỗi nhóm:**
-- `impact` = TB(post của tin) / TB(post mốc).
-- `pre_ratio` = TB(pre của tin) / TB(pre mốc).
-- CI 95% của `impact`: bootstrap theo khối ngày (lấy lại theo ngày, 2.000 lần).
+**Metrics for each category:**
+- `impact` = mean(post of items) / mean(post of baseline).
+- `pre_ratio` = mean(pre of items) / mean(pre of baseline).
+- 95% CI of `impact`: bootstrap by day blocks (resampling days, 2,000 times).
 
-**Luật gán trọng số nhóm (đặt trước):**
-- **Nhóm được giữ** khi cận dưới CI của `impact` > 1, tức sau tin, giá biến động lớn hơn mốc cùng giờ một cách có ý nghĩa.
-- **Tin tường thuật:** nhóm có `pre_ratio` > `impact`, tức biến động xảy ra trước tin nhiều hơn sau tin, được đánh dấu tường thuật. *(Quyết định của Claude.)* Nhóm tường thuật vẫn phải qua luật giữ nhóm (cận dưới CI > 1) trước. Nếu qua, nhóm bị giới hạn tối đa 5 tin cho **cả bản tin** (không phải mỗi ngày), và trọng số giảm một nửa (0.5 × `impact`).
-- **Nhóm có dưới 30 tin** trong giai đoạn hiệu chỉnh: không đủ dữ liệu để đo. Nhóm Fed/FRED loại này vẫn được giữ, vì là nguồn chính thức; nhóm CoinDesk thì bị bỏ.
-- **Trọng số** = `impact` của nhóm (nhóm bị bỏ có trọng số 0).
-- **Nguồn chính thức luôn được giữ**, vì là nguồn gốc của thông tin. Chỉ số của chúng vẫn được báo cáo để làm bằng chứng. Nhóm "luôn giữ" gồm: fomc_decision, fomc_minutes, fed_speech_chair, fed_speech_other, us_inflation, us_labor, us_activity. *(Quyết định của Claude.)* `fed_other` (các thông cáo khác, ví dụ biên bản họp lãi suất chiết khấu) không nằm trong nhóm luôn giữ: nhóm này phải qua luật giữ nhóm như CoinDesk.
-- **Kiểm định nhiều nhóm cùng lúc** (khoảng 18 nhóm): báo cáo thêm p-value đã hiệu chỉnh Holm. Luật giữ nhóm dùng CI chưa hiệu chỉnh, nhưng trong bảng có đánh dấu nhóm nào còn ý nghĩa sau hiệu chỉnh.
+**Category weighting rule (set in advance):**
+- **A category is kept** when the lower CI bound of `impact` > 1, i.e., after the news, price moves significantly more than the same-time baseline.
+- **Reporting news:** a category with `pre_ratio` > `impact`, i.e., the move happens more before the news than after it, is flagged as reporting. *(Claude's decision.)* A reporting category must still pass the category-keeping rule first (lower CI bound > 1). If it passes, the category is capped at 5 items for the **whole digest** (not per day), and its weight is halved (0.5 × `impact`).
+- **A category with fewer than 30 items** in the calibration period: not enough data to measure. Fed/FRED categories of this kind are still kept because they are official sources; CoinDesk categories are dropped.
+- **Weight** = the category's `impact` (dropped categories have weight 0).
+- **Official sources are always kept**, because they are the origin of the information. Their metrics are still reported as evidence. The "always keep" categories are: fomc_decision, fomc_minutes, fed_speech_chair, fed_speech_other, us_inflation, us_labor, us_activity. *(Claude's decision.)* `fed_other` (other releases, e.g., discount rate meeting minutes) is not in the always-keep group: this category must pass the category-keeping rule like CoinDesk.
+- **Testing many categories at once** (about 18 categories): additionally report Holm-adjusted p-values. The keep rule uses the unadjusted CI, but the table marks which categories remain significant after adjustment.
 
-## 5. Bản tin hằng ngày
+## 5. Daily digest
 
-- **Đầu vào:** ngày D. Lấy các tin có D − 7 ngày ≤ `avail_utc` < D.
-- **Điểm của mỗi tin:** trọng số nhóm × 0.5^(tuổi tin tính bằng ngày / 3). Tin mới quan trọng hơn, chu kỳ bán rã 3 ngày.
-- **Chọn tin:**
-  - lấy tất cả tin thuộc các nhóm luôn giữ (Fed, FRED), cộng `fed_other` nếu nhóm này qua luật giữ;
-  - lấy tin CoinDesk theo điểm từ cao xuống;
-  - mỗi nhóm CoinDesk tối đa 8 tin, tổng CoinDesk tối đa 40 tin;
-  - dừng khi bản tin đạt khoảng 12.000 token, ước lượng 1 token ≈ 4 ký tự.
-- **Bố cục bản tin (markdown):** sắp theo thời gian trong từng phần.
-  1. Quyết định và phát biểu của Fed
-  2. Số liệu kinh tế Mỹ
-  3. Tin crypto
+- **Input:** day D. Take the items with D − 7 days ≤ `avail_utc` < D.
+- **Score of each item:** category weight × 0.5^(item age in days / 3). Newer news matters more, with a 3-day half-life.
+- **Item selection:**
+  - take all items in the always-keep categories (Fed, FRED), plus `fed_other` if that category passes the keep rule;
+  - take CoinDesk items by score, from highest to lowest;
+  - at most 8 items per CoinDesk category, at most 40 CoinDesk items in total;
+  - stop when the digest reaches about 12,000 tokens, estimating 1 token ≈ 4 characters.
+- **Digest layout (markdown):** ordered by time within each section.
+  1. Fed decisions and speeches
+  2. US economic data
+  3. Crypto news
   
-  Mỗi tin có ngày giờ UTC, nguồn và nhóm.
-- **Ghi ra:** `historical_data/news_digest/official/<YYYY-MM-DD>.md`, kèm `<YYYY-MM-DD>.json` liệt kê các tin được chọn, điểm và lý do.
+  Each item has its UTC date and time, source, and category.
+- **Output:** `historical_data/news_digest/official/<YYYY-MM-DD>.md`, together with `<YYYY-MM-DD>.json` listing the selected items, scores, and reasons.
 
-## 6. Thành phần code (thư mục `llm_branch/filter/`)
-- `items.py`: đọc ba nguồn thành một bảng chung (id, source, kind, avail_utc, title, text, url), áp các quy tắc làm sạch và gộp trùng của bước A.
-- `categorize.py`: các quy tắc phân nhóm (bảng ở mục 3) dưới dạng dữ liệu, để thêm bản tiếng Việt cho Telegram sau này.
-- `impact.py`: đo tác động và mốc so sánh trên nến 5m (`historical_data/BTCUSDT_5m_all.csv`), bootstrap CI, ghi `historical_data/news_digest/impact_2024.csv` và bảng trọng số `weights.json`.
-- `digest.py`: tạo bản tin cho một ngày hoặc một khoảng ngày.
-- `run_filter.ipynb`: chạy tuần tự; hiển thị bảng tác động theo nhóm, bản tin mẫu, và số tin/token mỗi ngày.
-- Test (`test_filter.py`):
-  - bản tin ngày D không chứa tin có `avail_utc ≥ D`;
-  - mốc so sánh đúng cùng giờ trong tuần;
-  - với dữ liệu giả, tin "có tác động" và tin "tường thuật" bị nhận đúng;
-  - gộp tin trùng đúng.
+## 6. Code components (directory `llm_branch/filter/`)
+- `items.py`: reads the three sources into one shared table (id, source, kind, avail_utc, title, text, url), applying the step A cleaning and de-duplication rules.
+- `categorize.py`: the categorization rules (table in section 3) as data, so a Vietnamese version for Telegram can be added later.
+- `impact.py`: measures impact and the baseline on 5m candles (`historical_data/BTCUSDT_5m_all.csv`), bootstrap CI, writes `historical_data/news_digest/impact_2024.csv` and the weights table `weights.json`.
+- `digest.py`: builds the digest for one day or a range of days.
+- `run_filter.ipynb`: runs the steps in order; shows the impact table by category, a sample digest, and the number of items/tokens per day.
+- Tests (`test_filter.py`):
+  - the digest for day D contains no item with `avail_utc ≥ D`;
+  - the baseline is correctly the same time of the week;
+  - with synthetic data, "impactful" and "reporting" items are correctly identified;
+  - duplicate merging is correct.
 
-## 7. Phần để người làm tự quyết
-- Danh sách từ khoá chi tiết của từng nhóm.
-- Cách cắt biên bản FOMC theo tiêu đề mục.
-- Định dạng chính xác của bản tin.
-- Xử lý biên: nến thiếu, tin rơi vào chỗ hở dữ liệu thì bỏ khỏi phép đo.
+## 7. Left to the implementer's discretion
+- The detailed keyword list for each category.
+- How to cut the FOMC minutes by section heading.
+- The exact digest format.
+- Edge handling: missing candles; news falling in a data gap is excluded from the measurement.
 
-## 8. Các lựa chọn đã cân nhắc
-- **(A) Chỉ dùng quy tắc:** đơn giản, nhưng không có bằng chứng cho mức "quan trọng".
-- **(B) Chỉ đo tác động:** có bằng chứng, nhưng không xử lý được nhiễu cấu trúc (mục ý kiến, tin trùng) và các nguồn chính thức có ít mẫu.
-- **(C) LLM nhỏ chấm điểm:** linh hoạt, nhưng thêm một LLM cũng bị vấn đề nhìn tương lai, và khó giải thích.
-- **Đã chọn: A + B.** A làm sạch và phân nhóm. B đo tác động thật trên năm 2024 để gán trọng số. Nguồn chính thức luôn được giữ.
+## 8. Options considered
+- **(A) Rules only:** simple, but no evidence for the level of "importance".
+- **(B) Impact measurement only:** has evidence, but cannot handle structural noise (opinion sections, duplicate news), and official sources have few samples.
+- **(C) A small LLM for scoring:** flexible, but adding another LLM also has the look-ahead problem, and is hard to explain.
+- **Chosen: A + B.** A cleans and categorizes. B measures real impact on 2024 to assign weights. Official sources are always kept.
 
-## 9. Các quyết định Claude tự chốt (người dùng kiểm tra khi đọc)
-- **Nhóm tường thuật giá:** "qua luật rồi mới giới hạn". Nhóm phải có cận dưới CI > 1 mới được giữ, sau đó tối đa 5 tin cho cả bản tin, trọng số giảm một nửa.
-- **`fed_other` không được giữ tự động.** Nhóm này phải qua luật giữ nhóm như tin CoinDesk.
-- **Phát biểu Fed không có giờ thật** nên không đo cửa sổ 4h, chỉ báo cáo cửa sổ 24h tính từ ngày hôm sau, và vẫn luôn được giữ.
-- **Các thông số của bản tin:** cửa sổ 4h, mốc so sánh ±4 tuần, chu kỳ bán rã 3 ngày, tối đa 40 tin CoinDesk (8 tin mỗi nhóm), khoảng 12.000 token. Có thể chỉnh sau khi xem bản tin mẫu, vì bước này không dùng dữ liệu test.
+## 9. Decisions Claude made on its own (the user to review while reading)
+- **Price-reporting categories:** "pass the rule first, then cap". A category must have a lower CI bound > 1 to be kept, then at most 5 items for the whole digest, with its weight halved.
+- **`fed_other` is not kept automatically.** This category must pass the keep rule like CoinDesk news.
+- **Fed speeches have no real time**, so the 4h window is not measured; only the 24h window counted from the next day is reported, and they are still always kept.
+- **Digest parameters:** 4h window, ±4-week baseline, 3-day half-life, at most 40 CoinDesk items (8 per category), about 12,000 tokens. These can be adjusted after viewing a sample digest, since this step does not use test data.

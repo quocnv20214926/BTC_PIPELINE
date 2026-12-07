@@ -4,40 +4,40 @@ import time
 import uuid
 from decimal import Decimal
 
-# Độ dài timeframe tính bằng mili-giây. Mọi timestamp trong pipeline đều dùng
-# cùng đơn vị này để tránh trộn lẫn giây và mili-giây khi căn chỉnh dữ liệu.
+# Timeframe length in milliseconds. Every timestamp in the pipeline uses
+# this same unit to avoid mixing seconds and milliseconds when aligning data.
 INTERVALS = {'1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000}
-# Nguồn tín hiệu của chiến lược H1 (signal_events.source, strategy_trades.source).
+# Signal source of the H1 strategy (signal_events.source, strategy_trades.source).
 STRATEGY_SOURCE = 'strategy_h1_v2'
-# Binance Futures chỉ công bố các chuỗi global long/short và taker buy/sell
-# từ period 5m trở lên. Vì vậy 1m chỉ có dữ liệu kline (kline vẫn chứa sẵn
-# taker-buy volume), còn các timeframe khác giữ nguyên bộ ba nguồn trước đây.
+# Binance Futures only publishes the global long/short and taker buy/sell
+# series from the 5m period upward. Therefore 1m only has kline data (klines already
+# contain taker-buy volume), while the other timeframes keep the previous three sources.
 KINDS_BY_TIMEFRAME = {
     '1m': ('candle',),
     '5m': ('candle', 'ratio', 'taker'),
     '15m': ('candle', 'ratio', 'taker'),
     '1h': ('candle', 'ratio', 'taker'),
 }
-# Các nguồn được THU THẬP (ghi vào observations). KINDS_BY_TIMEFRAME ở trên vẫn
-# là các nguồn được join để tạo feature window, nên thêm nguồn mới không làm
-# thay đổi feature_sets đã có. Nguồn mới:
-#   top_ratio : tỷ lệ vị thế long/short của top trader (topLongShortPositionRatio)
-#   oi        : open interest lịch sử (openInterestHist) - Binance chỉ giữ ~30 ngày,
-#               vì vậy phải ghi liên tục mới có dữ liệu dài hạn
-#   funding   : funding rate đã chốt (mỗi 8h), lưu dưới timeframe '1h' (kỳ kết thúc tại giờ chốt)
-#   top_acct_ratio : tỷ lệ TÀI KHOẢN long/short của top trader (topLongShortAccountRatio)
-#   premium   : nến premium index 5m (premiumIndexKlines)
-# Chiến lược H1 (pipeline/strategy_live.py) dùng 5m: oi, top_acct_ratio, top_ratio, ratio, premium.
+# The sources that are COLLECTED (written to observations). KINDS_BY_TIMEFRAME above is still
+# the sources joined to build feature windows, so adding a new source does not
+# change the existing feature_sets. New sources:
+#   top_ratio : top trader long/short position ratio (topLongShortPositionRatio)
+#   oi        : historical open interest (openInterestHist) - Binance only keeps ~30 days,
+#               so it must be recorded continuously to get long-term data
+#   funding   : settled funding rate (every 8h), stored under timeframe '1h' (period ending at the settlement hour)
+#   top_acct_ratio : top trader long/short ACCOUNT ratio (topLongShortAccountRatio)
+#   premium   : 5m premium index klines (premiumIndexKlines)
+# The H1 strategy (pipeline/strategy_live.py) uses 5m: oi, top_acct_ratio, top_ratio, ratio, premium.
 COLLECT_KINDS_BY_TIMEFRAME = {
     '1m': ('candle',),
     '5m': ('candle', 'ratio', 'taker', 'top_ratio', 'top_acct_ratio', 'oi', 'premium'),
     '15m': ('candle', 'ratio', 'taker', 'top_ratio', 'oi'),
     '1h': ('candle', 'ratio', 'taker', 'top_ratio', 'oi', 'funding'),
 }
-# Metric có timestamp là THỜI ĐIỂM KẾT THÚC kỳ: giá trị được gán cho kỳ kết thúc
-# tại timestamp (chỉ được biết sau thời điểm đó -> không nhìn trước).
+# Metrics are timestamped at the END of the period: the value is assigned to the period ending
+# at the timestamp (only known after that moment -> no look-ahead).
 END_STAMPED_KINDS = ('ratio', 'top_ratio', 'top_acct_ratio', 'oi')
-# Nguồn có dạng mảng kline của Binance ([open_time, open, high, low, close, ...]).
+# Source in the form of a Binance kline array ([open_time, open, high, low, close, ...]).
 KLINE_KINDS = ('candle', 'premium')
 METRIC_FIELDS = {
     'ratio': ('longShortRatio', 'longAccount', 'shortAccount'),
@@ -47,32 +47,32 @@ METRIC_FIELDS = {
     'oi': ('sumOpenInterest', 'sumOpenInterestValue'),
     'funding': ('fundingRate', 'markPrice'),
 }
-# Các hằng số này là tên định danh dùng chung giữa producer, consumer và DB.
+# These constants are identifiers shared between producer, consumer and DB.
 INSTRUMENT = 'binance:usdm:BTCUSDT'
 RAW = 'market.raw.v1'
 READY = 'features.ready.v1'
 DLQ = 'market.dlq.v1'
 MODEL_SIGNALS = 'signals.model.v1'
-# VERSION được đưa vào event/window ID để một thay đổi schema tạo ra định danh
-# mới thay vì âm thầm ghi đè dữ liệu được tạo bởi phiên bản cũ.
+# VERSION goes into the event/window ID so that a schema change produces a new
+# identifier instead of silently overwriting data created by the old version.
 VERSION = 'raw-window-v1'
 
 
 def now_ms():
-    # time.time_ns() cho độ phân giải cao hơn; chia cho một triệu để trả về
-    # Unix timestamp tính bằng mili-giây giống Binance và PostgreSQL schema.
+    # time.time_ns() gives higher resolution; divide by one million to return a
+    # Unix timestamp in milliseconds, consistent with Binance and the PostgreSQL schema.
     return time.time_ns() // 1_000_000
 
 
 def canonical(value):
-    # Biểu diễn JSON ổn định là đầu vào của hash. Sort key và separator cố định
-    # giúp cùng một nội dung luôn tạo ra cùng một chuỗi dù thứ tự dict ban đầu.
+    # The stable JSON representation is the hash input. Fixed sort keys and separators
+    # ensure the same content always yields the same string regardless of the original dict order.
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
 
 
 def number(value):
-    # Decimal tránh sai số float khi xử lý giá, khối lượng và tỷ lệ. Chuỗi sau
-    # normalize được lưu trong event để hash và kết quả giữa các nguồn nhất quán.
+    # Decimal avoids float error when handling prices, volumes and ratios. The normalized
+    # string is stored in the event so hashes and results stay consistent across sources.
     n = Decimal(str(value))
     if not n.is_finite():
         raise ValueError('non-finite number')
@@ -80,8 +80,8 @@ def number(value):
 
 
 def envelope(kind, tf, start, data, source, mode, raw, received=None):
-    # Envelope là hợp đồng chung của mọi event. event_id chỉ phụ thuộc dữ liệu
-    # nghiệp vụ, nên REST retry và WebSocket trùng bản ghi vẫn được deduplicate.
+    # The envelope is the common contract of every event. event_id depends only on
+    # the business data, so REST retries and duplicate WebSocket records are still deduplicated.
     received = received or now_ms()
     identity = [INSTRUMENT, kind, tf, start, data]
     return {'schema_version': 1, 'event_id': hashlib.sha256(canonical(identity).encode()).hexdigest(),
@@ -92,8 +92,8 @@ def envelope(kind, tf, start, data, source, mode, raw, received=None):
 
 
 def candle(tf, row, source, mode, received=None):
-    # Chuyển mảng kline của Binance thành object có tên trường rõ ràng. Binance
-    # trả close time inclusive, nên phép cộng 1 ở đây kiểm tra đúng độ dài nến.
+    # Convert a Binance kline array into an object with clearly named fields. Binance
+    # returns an inclusive close time, so adding 1 here checks the candle length correctly.
     start = int(row[0])
     if int(row[6]) + 1 != start + INTERVALS[tf]:
         raise ValueError('unexpected candle close time')
@@ -105,7 +105,7 @@ def candle(tf, row, source, mode, received=None):
 
 
 def premium(tf, row, source, mode, received=None):
-    # Nến premium index (giá mark - index, tỷ lệ) có thể âm; không có volume.
+    # Premium index candles (mark - index price, as a ratio) can be negative; there is no volume.
     start = int(row[0])
     if int(row[6]) + 1 != start + INTERVALS[tf]:
         raise ValueError('unexpected premium close time')
@@ -115,10 +115,10 @@ def premium(tf, row, source, mode, received=None):
 
 
 def metric(kind, tf, row, source, mode, received=None):
-    # Các metric dùng dict JSON thay vì mảng kline. ratio / top_ratio / oi có
-    # timestamp là thời điểm kết thúc kỳ, taker dùng thời điểm bắt đầu kỳ.
-    # funding có fundingTime (vài mili-giây sau mốc giờ chốt) -> gán vào kỳ KẾT THÚC
-    # tại mốc chốt, tức giá trị được biết đúng lúc kỳ đóng (không nhìn trước).
+    # Metrics use JSON dicts instead of kline arrays. ratio / top_ratio / oi are
+    # timestamped at the period end, while taker uses the period start.
+    # funding has a fundingTime (a few milliseconds after the settlement hour) -> assigned to the period ENDING
+    # at the settlement time, i.e. the value is known exactly when the period closes (no look-ahead).
     if kind == 'funding':
         ts = int(row['fundingTime'])
         start = ts // INTERVALS[tf] * INTERVALS[tf] - INTERVALS[tf]
@@ -133,9 +133,13 @@ def metric(kind, tf, row, source, mode, received=None):
     return envelope(kind, tf, start, data, source, mode, row, received)
 
 
+# A closed candle is pushed the moment it closes, so a host clock slightly behind the exchange would call it "still open".
+CLOCK_SKEW_MS = 2000
+
+
 def validate(e):
-    # Kiểm tra event trước khi ghi hoặc phát hành: schema, timeframe, timestamp,
-    # provenance, giá trị số và event hash đều phải hợp lệ.
+    # Validate the event before writing or publishing: schema, timeframe, timestamp,
+    # provenance, numeric values and event hash must all be valid.
     if e['schema_version'] != 1 or e['instrument'] != INSTRUMENT:
         raise ValueError('unsupported schema or instrument')
     tf = e['timeframe']
@@ -143,14 +147,14 @@ def validate(e):
     start, end = e['period_start_ms'], e['period_end_ms']
     if start % step or end != start + step:
         raise ValueError('unaligned period')
-    if end > e['received_at_ms'] or e['received_at_ms'] > now_ms() + 60_000:
+    if end > e['received_at_ms'] + CLOCK_SKEW_MS or e['received_at_ms'] > now_ms() + 60_000:
         raise ValueError('open/future period or invalid receipt time')
     if e['mode'] not in ('backfill', 'recovery', 'live'):
         raise ValueError('invalid provenance mode')
     d = e['data']
     if e['kind'] == 'candle':
-        # OHLCV phải hữu hạn, dương hợp lý và thỏa quan hệ hình học của nến:
-        # low không cao hơn open/close, high không thấp hơn open/close.
+        # OHLCV must be finite, reasonably positive, and satisfy the candle geometry:
+        # low is not above open/close, high is not below open/close.
         o, h, l, c, v = (Decimal(d[k]) for k in ('open', 'high', 'low', 'close', 'volume'))
         if not all(x.is_finite() for x in (o, h, l, c, v)):
             raise ValueError('invalid candle number')
@@ -161,15 +165,15 @@ def validate(e):
         if not all(x.is_finite() and abs(x) < Decimal('0.1') for x in (o, h, l, c)) or l > h:
             raise ValueError('invalid premium index')
     elif e['kind'] in ('ratio', 'top_ratio', 'top_acct_ratio', 'taker', 'oi'):
-        # Các metric là tỷ lệ/khối lượng nên không được âm; longAccount và
-        # shortAccount phải nằm trong [0,1] và tổng xấp xỉ 1.
+        # Metrics are ratios/volumes so they must not be negative; longAccount and
+        # shortAccount must lie in [0,1] and sum to approximately 1.
         vals = [Decimal(d[k]) for k in METRIC_FIELDS[e['kind']]]
         if any(not x.is_finite() or x < 0 for x in vals):
             raise ValueError('invalid metric')
         if e['kind'] in ('ratio', 'top_ratio', 'top_acct_ratio') and (vals[1] > 1 or vals[2] > 1 or abs(vals[1] + vals[2] - 1) > Decimal('0.001')):
             raise ValueError('invalid account fractions')
     elif e['kind'] == 'funding':
-        # Funding rate có thể âm; chỉ cần hữu hạn và trong biên hợp lý (|rate| < 5%).
+        # Funding rate can be negative; it only needs to be finite and within a reasonable bound (|rate| < 5%).
         rate, mark = Decimal(d['fundingRate']), Decimal(d['markPrice'])
         if not rate.is_finite() or abs(rate) >= Decimal('0.05') or not mark.is_finite() or mark < 0:
             raise ValueError('invalid funding')
@@ -181,17 +185,17 @@ def validate(e):
 
 
 def window_id(tf, end, lookback):
-    # UUID ổn định giúp cùng một timeframe/end/lookback luôn trỏ tới một
-    # feature set, kể cả khi pipeline được restart hoặc chạy lại backfill.
+    # A stable UUID makes the same timeframe/end/lookback always point to one
+    # feature set, even when the pipeline restarts or a backfill is re-run.
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f'{INSTRUMENT}/{tf}/{end}/{lookback}/{VERSION}'))
 
 
 def complete_windows(rows, tf, lookback):
-    """Sinh các cửa sổ liên tục đủ candle, ratio và taker.
+    """Generate continuous windows with sufficient candle, ratio and taker data.
 
-    ``rows`` phải được sắp xếp theo thời gian và mỗi phần tử đã được join đủ
-    các loại dữ liệu được cấu hình cho timeframe đó. Khoảng bị thiếu một
-    timeframe sẽ làm cửa sổ tương ứng không được phát hành.
+    ``rows`` must be sorted by time and each element must already be joined with all
+    the data types configured for that timeframe. A missing interval in one
+    timeframe means the corresponding window is not published.
     """
     for i in range(lookback - 1, len(rows)):
         window = rows[i - lookback + 1:i + 1]

@@ -1,6 +1,6 @@
-"""Kiểm thử giải thích đặc trưng (strategy_h1.explain_contrib): chỉ để giải thích, không được đổi tín hiệu.
+"""Tests for the feature explanation (strategy_h1.explain_contrib): explanation only, it must never change the signal.
 
-Dùng bundle thật (artifacts/1h_strategy_v2/models_final.joblib) với đầu vào ngẫu nhiên; bỏ qua nếu thiếu bundle.
+Uses the real bundle (artifacts/1h_strategy_v2/models_final.joblib) with random inputs; skipped if the bundle is missing.
 """
 
 import json
@@ -19,7 +19,7 @@ if not BUNDLE.exists():
     BUNDLE = BUNDLE.with_suffix('.joblib')
 
 
-@unittest.skipUnless(BUNDLE.exists(), 'thiếu bundle v2')
+@unittest.skipUnless(BUNDLE.exists(), 'v2 bundle missing')
 class ExplainContribTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -35,14 +35,14 @@ class ExplainContribTests(unittest.TestCase):
         return {**self.bundle, 'models': [self.bundle['models'][0]]}
 
     def test_touch_sum_is_the_model_logit(self):
-        """Với một seed: sigmoid(tổng đóng góp + bias) phải đúng bằng xác suất thô của XGBoost."""
+        """With one seed: sigmoid(sum of contributions + bias) must equal the raw XGBoost probability."""
         import modelv2 as mv2
         e = self.st.explain_contrib(self.one_seed(), self.xt, self.xd)
         raw = float(mv2.raw_proba(self.bundle['models'][0]['touch'], self.xt[-1:])[0])
         self.assertAlmostEqual(1.0 / (1.0 + np.exp(-e['touch']['total'])), raw, places=5)
 
     def test_direction_sum_is_log_odds_up_vs_down(self):
-        """Với một seed: tổng đóng góp hướng = log(P(lên trước) / P(xuống trước)) của model 3 lớp."""
+        """With one seed: the sum of direction contributions = log(P(up first) / P(down first)) of the 3-class model."""
         model, best = self.bundle['models'][0]['direction']
         e = self.st.explain_contrib(self.one_seed(), self.xt, self.xd)
         pr = model.predict_proba(self.xd[-1:].astype(np.float32), iteration_range=(0, best))[0]
@@ -59,7 +59,7 @@ class ExplainContribTests(unittest.TestCase):
         self.assertTrue(all(f['feature'] in names for f in e['touch']['top']))
 
     def test_nan_feature_gives_valid_json(self):
-        """Dữ liệu vị thế có thể thiếu (NaN): kết quả phải ghi được vào jsonb (không có NaN)."""
+        """Positioning data may be missing (NaN): the result must be storable in jsonb (no NaN)."""
         xd = self.xd.copy()
         xd[-1, :] = np.nan
         e = self.st.explain_contrib(self.bundle, self.xt, xd)

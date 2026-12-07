@@ -1,4 +1,4 @@
-"""Kiểm thử phần code mới của thí nghiệm CUSUM (không train model). Chạy từ gốc BTC_PIPELINE:
+"""Tests for the new code of the CUSUM experiment (no model training). Run from the BTC_PIPELINE root:
     python -m unittest cusum_compare.test_cusum -v
 """
 
@@ -27,7 +27,7 @@ import strategy_h1 as st  # noqa: E402
 
 
 def ldp_reference(logc, h):
-    """Bản Python thuần của getTEvents (AFML snippet 2.4) trên log return, ngưỡng h_i theo từng bước."""
+    """Pure-Python version of getTEvents (AFML snippet 2.4) on log returns, with a per-step threshold h_i."""
     ev, sp, sn = [], 0.0, 0.0
     for i in range(1, len(logc)):
         if not math.isfinite(h[i]):
@@ -46,7 +46,7 @@ def ldp_reference(logc, h):
 
 def synth_5m(n=60_000, seed=0, start="2020-01-01", gaps=()):
     rng = np.random.default_rng(seed)
-    vol = 0.002 * np.exp(0.5 * np.sin(np.arange(n) / 3000))          # biến động thay đổi chậm
+    vol = 0.002 * np.exp(0.5 * np.sin(np.arange(n) / 3000))          # slowly changing volatility
     lc = np.log(30_000) + np.cumsum(rng.normal(0, vol))
     c = np.exp(lc)
     o = np.r_[c[0], c[:-1]]
@@ -75,7 +75,7 @@ class TestCusumFilter(unittest.TestCase):
         h = np.full(len(lc), 0.01)
         brk = np.zeros(len(lc), bool)
         self.assertTrue(cs.cusum_events(lc, h, brk).any())
-        brk[20] = True                                              # chỗ hở: tích luỹ trước đó bị bỏ
+        brk[20] = True                                              # gap: the earlier accumulation is discarded
         self.assertFalse(cs.cusum_events(lc, h, brk).any())
 
     def test_threshold_uses_past_only(self):
@@ -86,9 +86,9 @@ class TestCusumFilter(unittest.TestCase):
         spec = cs.CusumSpec(sigma_span_hours=24)
         h_full = cs.thresholds(lc, brk, spec, 1.0)
         lc2 = lc.copy()
-        lc2[15_000:] += 0.5                                          # đổi tương lai
+        lc2[15_000:] += 0.5                                          # change the future
         h_mod = cs.thresholds(lc2, brk, spec, 1.0)
-        np.testing.assert_array_equal(h_full[:15_001], h_mod[:15_001])   # h_i chỉ phụ thuộc return tới i-1
+        np.testing.assert_array_equal(h_full[:15_001], h_mod[:15_001])   # h_i depends only on returns up to i-1
 
 
 class TestCusumBars(unittest.TestCase):
@@ -113,21 +113,21 @@ class TestCusumBars(unittest.TestCase):
             self.assertEqual(B.low[j], seg.low.min())
             self.assertAlmostEqual(B.volume[j], seg.volume.sum(), places=6)
             self.assertAlmostEqual(B.taker_buy_volume[j], seg.taker_buy_volume.sum(), places=6)
-        self.assertTrue((B.first5.to_numpy()[1:] == B.last5.to_numpy()[:-1] + 1).all())   # liền nhau, không chồng
-        self.assertTrue(self.cb.event5[B.last5.to_numpy()].all())                          # bar đóng đúng ở sự kiện
+        self.assertTrue((B.first5.to_numpy()[1:] == B.last5.to_numpy()[:-1] + 1).all())   # contiguous, non-overlapping
+        self.assertTrue(self.cb.event5[B.last5.to_numpy()].all())                          # the bar closes exactly at the event
         self.assertTrue(B.timestamp.is_monotonic_increasing and B.timestamp.is_unique)
 
     def test_close_time_convention(self):
         B = self.cb.bars
         t5 = self.cb.t5
         np.testing.assert_array_equal(B.close_time.astype("int64").to_numpy(), t5[B.last5.to_numpy()] + cs.STEP_5M)
-        # timestamp + 60' = lúc đóng (funding / mô phỏng); timestamp + 55' = open của nến 5m cuối (bảng vị thế)
+        # timestamp + 60' = close time (funding / simulation); timestamp + 55' = open of the last 5m candle (positioning table)
         np.testing.assert_array_equal((B.timestamp + pd.Timedelta(minutes=55)).astype("int64").to_numpy(),
                                       t5[B.last5.to_numpy()])
 
     def test_gap_flag(self):
         B, t5 = self.cb.bars, self.cb.t5
-        gap_at = int(np.flatnonzero(np.diff(t5) != cs.STEP_5M)[0]) + 1        # nến 5m đầu sau chỗ hở
+        gap_at = int(np.flatnonzero(np.diff(t5) != cs.STEP_5M)[0]) + 1        # first 5m candle after the gap
         hit = B[(B.first5 <= gap_at) & (B.last5 >= gap_at)]
         self.assertTrue(len(hit) == 0 or (hit.gap_flag == 1).all())
         nxt = B[B.first5 >= gap_at].iloc[0]
@@ -152,7 +152,7 @@ class TestExecution(unittest.TestCase):
         rng = np.random.default_rng(4)
         t = cs._t5_ns(d5)
         hours = np.unique(t[(t % cs.NS_HOUR) == 0])[30:-30]
-        pick = np.sort(rng.choice(hours, 400, replace=False)) - cs.NS_HOUR      # t_ns = open của nến 1h tín hiệu
+        pick = np.sort(rng.choice(hours, 400, replace=False)) - cs.NS_HOUR      # t_ns = open of the signal 1h candle
         cls.rows = pd.DataFrame({"t_ns": pick, "side": rng.choice([-1, 1], len(pick)),
                                  "b": rng.uniform(0.004, 0.02, len(pick)), "sample": np.arange(len(pick))})
 
@@ -168,15 +168,15 @@ class TestExecution(unittest.TestCase):
                 self.assertGreater(len(a), 250)
 
     def test_hold_bars_cusum(self):
-        last5 = np.arange(9, 30_000, 12)                                   # bar 1h giả: nến 5m cuối = 9, 21, ...
+        last5 = np.arange(9, 30_000, 12)                                   # fake 1h bars: last 5m candle = 9, 21, ...
         D = SimpleNamespace(d5=self.D.d5, bar_last5=last5,
                             ds=SimpleNamespace(decision_idx=np.arange(len(last5))))
         S = pd.DataFrame({"sample": [0, 5, len(last5) - 3]})
         start = np.array([last5[0] + 1, last5[5] + 1, last5[-3] + 1])
         mb = ex.hold_bars_cusum(D, S, start, None, K=8)
-        self.assertEqual(start[0] + mb[0] - 1, last5[9])                   # tới hết bar t + K + 1
+        self.assertEqual(start[0] + mb[0] - 1, last5[9])                   # through the end of bar t + K + 1
         self.assertEqual(start[1] + mb[1] - 1, last5[14])
-        self.assertEqual(start[2] + mb[2] - 1, len(self.D.d5) - 1)          # hết dữ liệu -> tới nến cuối
+        self.assertEqual(start[2] + mb[2] - 1, len(self.D.d5) - 1)          # end of data -> through the last candle
 
 
 class TestPatches(unittest.TestCase):
@@ -213,7 +213,7 @@ class TestPatches(unittest.TestCase):
         df = pd.DataFrame({"timestamp": pd.to_datetime([0, 3600e9, 9000e9], utc=True), "gap_flag": [0, 0, 1]})
         with ex._gap_column():
             np.testing.assert_array_equal(mv2.gap_flags(df, 60), [0, 0, 1])
-        np.testing.assert_array_equal(mv2.gap_flags(df, 60), [0, 0, 1])                # bước 2.5h cũng là hở
+        np.testing.assert_array_equal(mv2.gap_flags(df, 60), [0, 0, 1])                # a 2.5h step is also a gap
         self.assertIs(mv2.gap_flags, ex._ORIG["gap_flags"])
 
     def test_bootstrap_identical_arms(self):
@@ -221,8 +221,8 @@ class TestPatches(unittest.TestCase):
         t = np.sort(rng.integers(0, 600, 800)) * cs.NS_DAY + pd.Timestamp("2025-01-01", tz="UTC").value
         T = {s: pd.DataFrame({"t_ns": t, "R": rng.normal(0.1, 1, len(t))}) for s in ("1", "2", "ens")}
         r = ex.paired_bootstrap(T, T, n_boot=300)
-        self.assertEqual(r["R/lệnh ens"]["chênh (B-A)"], 0.0)
-        self.assertEqual(r["TB seed"]["CI 97.5%"], 0.0)
+        self.assertEqual(r["R/trade ens"]["diff (B-A)"], 0.0)
+        self.assertEqual(r["seed mean"]["CI 97.5%"], 0.0)
 
 
 if __name__ == "__main__":

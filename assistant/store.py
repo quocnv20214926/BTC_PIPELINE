@@ -1,6 +1,6 @@
-"""Truy cập dữ liệu: PostgreSQL (chỉ ĐỌC bảng của pipeline; chỉ GHI các bảng assistant_*) và bản trong bộ nhớ cho test.
+"""Data access: PostgreSQL (READ-only on pipeline tables; WRITE only to the assistant_* tables) and an in-memory version for tests.
 
-Trợ lý không có đường nào ghi vào strategy_trades / signal_events / strategy_state.
+The assistant has no path that writes to strategy_trades / signal_events / strategy_state.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ INSTRUMENT = "binance:usdm:BTCUSDT"
 
 
 def normalize_trade(row: dict) -> dict:
-    """Hàng strategy_trades -> dict gọn (side +1/-1, kèm % tài khoản nếu đã đóng)."""
+    """strategy_trades row -> compact dict (side +1/-1, with % of account if closed)."""
     t = dict(row)
     t["side"] = int(t["side"])
     t["side_name"] = "LONG" if t["side"] > 0 else "SHORT"
@@ -31,7 +31,7 @@ def normalize_trade(row: dict) -> dict:
 
 
 class Store:
-    """Giao diện dùng chung. Mọi hàm đọc trả dict/list thuần Python."""
+    """Shared interface. Every read function returns plain Python dicts/lists."""
 
     def trades(self, statuses=None, limit: int | None = None, newest_first: bool = True) -> list[dict]: ...
     def trade(self, trade_id: str) -> dict | None: ...
@@ -48,14 +48,15 @@ class Store:
     def candles_1m(self, since_ms: int) -> list: ...
     def last_price(self) -> tuple | None: ...
     def first_signal_ms(self) -> int | None: ...
+    def heartbeats(self) -> list[dict]: ...            # [{"service", "updated_ms"}]
 
     def resolve_trade(self, ref: str) -> dict | None:
-        """ref: id đầy đủ, tiền tố id (>= 6 ký tự), 'latest' (lệnh mới nhất), 'last_loss' (lệnh thua gần nhất)."""
+        """ref: full id, id prefix (>= 6 characters), 'latest' (most recent trade), 'last_loss' (most recent losing trade)."""
         ref = (ref or "").strip().lower()
         allt = self.trades(limit=None, newest_first=True)
-        if ref in ("latest", "moi_nhat", "gan_nhat"):
+        if ref == "latest":
             return allt[0] if allt else None
-        if ref in ("last_loss", "thua_gan_nhat"):
+        if ref == "last_loss":
             return next((t for t in allt if t["status"] in CLOSED and (t.get("r_net") or 0) <= 0), None)
         if len(ref) >= 6:
             hit = [t for t in allt if t["trade_id"].lower().startswith(ref)]
@@ -65,9 +66,10 @@ class Store:
 
 
 class MemoryStore(Store):
-    """Dùng cho test và eval: dữ liệu nạp thẳng vào danh sách."""
+    """For tests and eval: data is loaded straight into lists."""
 
-    def __init__(self, trades=None, signals=None, state=None, candles=None):
+    def __init__(self, trades=None, signals=None, state=None, candles=None, heartbeats=None):
+        self._heartbeats = [dict(b) for b in (heartbeats or [])]
         self._trades = [normalize_trade(t) for t in (trades or [])]
         self._signals = {s["signal_id"]: s for s in (signals or [])}
         self._state = state or {"equity": 1.0, "last_entry_hour_ms": None}
@@ -91,6 +93,9 @@ class MemoryStore(Store):
         out = [s for s in self._signals.values() if s["event_time_ms"] >= since_ms]
         out.sort(key=lambda s: s["event_time_ms"], reverse=True)
         return out[:limit]
+
+    def heartbeats(self):
+        return [dict(b) for b in self._heartbeats]
 
     def state(self):
         return dict(self._state)
@@ -122,7 +127,7 @@ class MemoryStore(Store):
     def candles_1h(self, since_ms):
         return [c for c in self._candles if c[0] >= since_ms]
 
-    def candles_1m(self, since_ms):          # bộ nhớ: nến đã có (độ mịn tuỳ dữ liệu nạp vào)
+    def candles_1m(self, since_ms):          # in memory: the candles already loaded (granularity depends on the loaded data)
         return [c for c in self._candles if c[0] >= since_ms]
 
     def last_price(self):
@@ -134,10 +139,10 @@ class MemoryStore(Store):
 
 
 class PgStore(Store):
-    """PostgreSQL của pipeline. Mỗi lời gọi mở một kết nối ngắn (lưu lượng thấp, đơn giản, không giữ kết nối hỏng)."""
+    """The pipeline's PostgreSQL. Each call opens a short connection (low traffic, simple, never keeps a broken connection)."""
 
     def __init__(self, url: str, source: str):
-        import psycopg  # noqa: F401  (báo lỗi sớm nếu thiếu thư viện)
+        import psycopg  # noqa: F401  (fail early if the library is missing)
         self.url, self.source = url, source
 
     def _db(self):
@@ -177,6 +182,11 @@ class PgStore(Store):
             rows = db.execute("""SELECT payload FROM signal_events WHERE source=%s AND event_time_ms >= %s
                                  ORDER BY event_time_ms DESC LIMIT %s""", (self.source, int(since_ms), int(limit))).fetchall()
         return [r["payload"] for r in rows if r["payload"] and r["payload"].get("signal")]
+
+    def heartbeats(self):
+        with self._db() as db:                           # details are deliberately not read: they can describe the infrastructure
+            rows = db.execute("SELECT service,updated_at FROM service_heartbeats").fetchall()
+        return [{"service": r["service"], "updated_ms": int(r["updated_at"].timestamp() * 1000)} for r in rows]
 
     def state(self):
         with self._db() as db:

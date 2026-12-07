@@ -1,28 +1,28 @@
-"""Worker `telegram`: thông báo chiến lược H1 (strategy-h1) qua Telegram bot.
+"""`telegram` worker: H1 strategy (strategy-h1) notifications via a Telegram bot.
 
-Luồng xử lý (poll PostgreSQL, không cần Kafka):
-  1. Lệnh paper vừa khớp (strategy_trades: PENDING -> OPEN) -> tin LONG/SHORT: giá vào, TP, SL, b, xác suất
-     của model, chênh lệch giá vào so với backtest, số lệnh đang mở, vốn paper.
-  2. Lệnh vừa đóng (TP / SL / thoát nhanh 5m / hết thời gian giữ) -> trả lời ngay dưới tin gốc: R gộp, R sau phí,
-     thời gian giữ, vốn sau lệnh.
-  3. Tín hiệu bị bộ thực thi bỏ qua (đủ 5 lệnh, trễ) -> tin ngắn.
-  4. Cảnh báo khi strategy-h1 ngừng heartbeat / báo lỗi / quá lâu không có tín hiệu giờ mới, và khi hồi phục.
-  5. Tổng kết hằng ngày lúc TELEGRAM_DAILY_HOUR (giờ địa phương).
-  6. Lệnh trong chat: /status, /last, /help (chỉ trả lời chat đã cấu hình).
+Processing flow (polls PostgreSQL, no Kafka needed):
+  1. A paper order just filled (strategy_trades: PENDING -> OPEN) -> LONG/SHORT message: entry price, TP, SL, b, model
+     probabilities, entry price deviation from the backtest, number of open orders, paper equity.
+  2. An order just closed (TP / SL / fast 5m exit / holding time expired) -> reply directly under the original message: gross R, R after fees,
+     holding time, equity after the order.
+  3. A signal skipped by the executor (5 orders already open, late) -> short message.
+  4. Alerts when strategy-h1 stops its heartbeat / reports an error / goes too long without a new hourly signal, and on recovery.
+  5. Daily summary at TELEGRAM_DAILY_HOUR (local time).
+  6. Chat commands: /status, /last, /help (only answers the configured chat).
 
-Mọi tin đã gửi được ghi vào bảng telegram_messages (khóa chống trùng), nên restart không gửi lặp.
+Every message sent is recorded in the telegram_messages table (dedup key), so a restart does not resend.
 
-Biến môi trường:
-  TELEGRAM_BOT_TOKEN            token từ @BotFather (bắt buộc)
-  TELEGRAM_CHAT_ID              chat / group / channel nhận tin (lấy bằng `python -m pipeline telegram-setup`)
+Environment variables:
+  TELEGRAM_BOT_TOKEN            token from @BotFather (required)
+  TELEGRAM_CHAT_ID              chat / group / channel that receives messages (get it with `python -m pipeline telegram-setup`)
   TELEGRAM_SOURCE               strategy_h1_v2
   TELEGRAM_HEALTH_SERVICE       strategy-h1
-  TELEGRAM_MAX_SIGNAL_AGE_MIN   90     (không gửi thông báo cho lệnh / tín hiệu cũ hơn, ví dụ sau khi backfill)
+  TELEGRAM_MAX_SIGNAL_AGE_MIN   90     (do not notify for orders / signals older than this, e.g. after a backfill)
   TELEGRAM_NOTIFY_SKIPPED       true
   TELEGRAM_UTC_OFFSET_HOURS     7
-  TELEGRAM_DAILY_HOUR           8      (-1 để tắt tổng kết hằng ngày)
+  TELEGRAM_DAILY_HOUR           8      (-1 to disable the daily summary)
   TELEGRAM_POLL_SECONDS         5
-  TELEGRAM_STALE_MIN            90     (cảnh báo khi không có tín hiệu giờ mới quá số phút này)
+  TELEGRAM_STALE_MIN            90     (alert when there is no new hourly signal for more than this many minutes)
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ log = logging.getLogger(__name__)
 API = 'https://api.telegram.org'
 M1, M5, H1 = 60_000, 300_000, 3_600_000
 SYMBOL = INSTRUMENT.split(':')[-1]          # binance:usdm:BTCUSDT -> BTCUSDT
-STATUS_NAME = {'TP': 'TP', 'SL': 'SL', 'ANOMALY': 'Thoát nhanh (nến 5m bất thường)', 'TIMEOUT': 'Hết thời gian giữ'}
+STATUS_NAME = {'TP': 'TP', 'SL': 'SL', 'ANOMALY': 'Fast exit (abnormal 5m candle)', 'TIMEOUT': 'Holding time expired'}
 STATUS_ICON = {'TP': '✅', 'SL': '❌', 'ANOMALY': '⚡', 'TIMEOUT': '⏱'}
 
 
@@ -105,7 +105,7 @@ class Telegram:
 
 
 # --------------------------------------------------------------------------- #
-# Định dạng tin nhắn (hàm thuần, có unit test)
+# Message formatting (pure functions, unit tested)
 # --------------------------------------------------------------------------- #
 def fmt_price(x) -> str:
     return '—' if x is None else f'{float(x):,.1f}'
@@ -127,7 +127,7 @@ def fmt_dur(ms: int) -> str:
 
 def format_open(tr: dict, ev: dict, offset_hours: float, open_count: int | None = None,
                 equity: float | None = None) -> str:
-    """tr: dòng strategy_trades (dict); ev: payload signal_events của tín hiệu."""
+    """tr: strategy_trades row (dict); ev: signal_events payload of the signal."""
     long = int(tr['side']) > 0
     s = ev.get('signal') or {}
     e, b = float(tr['entry']), float(tr['b_pct'])
@@ -137,22 +137,22 @@ def format_open(tr: dict, ev: dict, offset_hours: float, open_count: int | None 
     slip = stt.get('slippage_r')
     lines = [
         f'{"🟢" if long else "🔴"} <b>{"LONG" if long else "SHORT"} {SYMBOL}</b> · H1 · {html.escape(str(ev.get("source", "")))}',
-        f'⏰ Nến tín hiệu {fmt_time(int(tr["hour_open_ms"]), offset_hours, False)}–'
-        f'{fmt_time(int(tr["hour_open_ms"]) + H1, offset_hours)} · vào lúc {fmt_time(int(tr["entry_ms"]), offset_hours, False)}',
-        f'Giá vào: <b>{fmt_price(e)}</b>',
+        f'⏰ Signal candle {fmt_time(int(tr["hour_open_ms"]), offset_hours, False)}–'
+        f'{fmt_time(int(tr["hour_open_ms"]) + H1, offset_hours)} · entered at {fmt_time(int(tr["entry_ms"]), offset_hours, False)}',
+        f'Entry: <b>{fmt_price(e)}</b>',
         f'TP: {fmt_price(tr["tp"])} ({(float(tr["tp"]) / e - 1) * 100:+.2f}%)',
         f'SL: {fmt_price(tr["sl"])} ({(float(tr["sl"]) / e - 1) * 100:+.2f}%)',
-        f'Vào bằng {"limit (maker)" if stt.get("maker") else "market (taker)"} · giữ tối đa {p.get("max_hold_h", 9)}h',
-        f'<i>p_touch {s.get("p_touch", float("nan")):.2f} · p_lên {s.get("p_up", float("nan")):.2f} · '
-        f'b {b * 100:.2f}% · phí ≈ {fee:.2f}R</i>',
+        f'Entry via {"limit (maker)" if stt.get("maker") else "market (taker)"} · max hold {p.get("max_hold_h", 9)}h',
+        f'<i>p_touch {s.get("p_touch", float("nan")):.2f} · p_up {s.get("p_up", float("nan")):.2f} · '
+        f'b {b * 100:.2f}% · fee ≈ {fee:.2f}R</i>',
     ]
     extra = []
     if slip is not None:
-        extra.append(f'lệch giá so với backtest {fmt_r(slip)}')
+        extra.append(f'price deviation vs backtest {fmt_r(slip)}')
     if open_count is not None:
-        extra.append(f'{open_count} lệnh đang mở')
+        extra.append(f'{open_count} open orders')
     if equity is not None:
-        extra.append(f'vốn paper ×{equity:.3f}')
+        extra.append(f'paper equity ×{equity:.3f}')
     if extra:
         lines.append('<i>' + ' · '.join(extra) + '</i>')
     return '\n'.join(lines)
@@ -162,20 +162,20 @@ def format_close(tr: dict, offset_hours: float) -> str:
     st = tr['status']
     side = 'LONG' if int(tr['side']) > 0 else 'SHORT'
     lines = [f'{STATUS_ICON.get(st, "•")} <b>{STATUS_NAME.get(st, st)}</b> · {side} · '
-             f'<b>{fmt_r(tr["r_gross"])}</b> (sau phí {fmt_r(tr["r_net"])})',
-             f'Thoát {fmt_price(tr["exit_price"])} lúc {fmt_time(int(tr["exit_close_ms"]), offset_hours)} '
-             f'(giữ {fmt_dur(int(tr["exit_close_ms"]) - int(tr["entry_ms"]))})']
+             f'<b>{fmt_r(tr["r_gross"])}</b> (after fees {fmt_r(tr["r_net"])})',
+             f'Exit {fmt_price(tr["exit_price"])} at {fmt_time(int(tr["exit_close_ms"]), offset_hours)} '
+             f'(held {fmt_dur(int(tr["exit_close_ms"]) - int(tr["entry_ms"]))})']
     if tr.get('equity_after') is not None:
-        lines.append(f'<i>Vốn paper ×{float(tr["equity_after"]):.3f}</i>')
+        lines.append(f'<i>Paper equity ×{float(tr["equity_after"]):.3f}</i>')
     return '\n'.join(lines)
 
 
 def format_skipped(ev: dict, offset_hours: float) -> str:
     d = ev['decision']
-    why = {'max_positions': 'đã đủ số lệnh tối đa', 'min_gap': 'quá gần lệnh trước',
-           'late': 'tín hiệu ra quá trễ (sau khi khởi động lại / thiếu dữ liệu)'}.get(d.get('skip_reason'),
+    why = {'max_positions': 'maximum number of orders already open', 'min_gap': 'too close to the previous order',
+           'late': 'signal issued too late (after a restart / missing data)'}.get(d.get('skip_reason'),
                                                                                     d.get('skip_reason'))
-    return (f'⏭ Tín hiệu {d["side"]} giờ {fmt_time(int(ev["hour_open_ms"]), offset_hours)} không vào lệnh: '
+    return (f'⏭ {d["side"]} signal for {fmt_time(int(ev["hour_open_ms"]), offset_hours)} not entered: '
             f'{html.escape(str(why))}.')
 
 
@@ -189,10 +189,10 @@ def summarize(trades: list[dict]) -> dict:
 
 def format_summary(title: str, st: dict) -> str:
     if not st['n']:
-        return f'{title}: chưa có lệnh nào đóng.'
-    return (f'{title}: {st["n"]} lệnh · thắng {st["wins"] / st["n"]:.0%} · TP {st["tp"]} / SL {st["sl"]} / '
-            f'hết giờ {st["timeout"]} · tổng {st["sum_r"]:+.2f}R · '
-            f'TB {st["avg_r"]:+.3f}R/lệnh (sau phí)')
+        return f'{title}: no orders closed yet.'
+    return (f'{title}: {st["n"]} orders · win rate {st["wins"] / st["n"]:.0%} · TP {st["tp"]} / SL {st["sl"]} / '
+            f'timeout {st["timeout"]} · total {st["sum_r"]:+.2f}R · '
+            f'avg {st["avg_r"]:+.3f}R/order (after fees)')
 
 
 # --------------------------------------------------------------------------- #
@@ -245,7 +245,7 @@ class Notifier:
             AND status IN ('TP','SL','ANOMALY','TIMEOUT') AND exit_close_ms >= %s ORDER BY exit_close_ms""",
                                (self.source, since_ms)).fetchall()
 
-    # -- 1. lệnh vừa khớp ---------------------------------------------------- #
+    # -- 1. orders just filled ---------------------------------------------- #
     def push_opened(self) -> int:
         rows = self.db.execute("""SELECT t.*, e.payload AS ev FROM strategy_trades t
             JOIN signal_events e ON e.signal_id = t.signal_id
@@ -261,7 +261,7 @@ class Notifier:
             n += 1
         return n
 
-    # -- 2. lệnh vừa đóng ---------------------------------------------------- #
+    # -- 2. orders just closed ---------------------------------------------- #
     def push_closed(self) -> int:
         rows = self.db.execute("""SELECT * FROM strategy_trades t WHERE source=%s
             AND status IN ('TP','SL','ANOMALY','TIMEOUT') AND exit_close_ms >= %s AND NOT EXISTS (
@@ -277,7 +277,7 @@ class Notifier:
             n += 1
         return n
 
-    # -- 3. tín hiệu bị bỏ qua ------------------------------------------------ #
+    # -- 3. skipped signals --------------------------------------------------- #
     def push_skipped(self) -> int:
         if not self.notify_skipped:
             return 0
@@ -291,7 +291,7 @@ class Notifier:
                            r['signal_id'], payload={'reason': r['payload']['decision'].get('skip_reason')})
         return len(rows)
 
-    # -- 4. sức khoẻ ---------------------------------------------------------- #
+    # -- 4. health ------------------------------------------------------------ #
     def alert(self, name: str, bad: bool, text_bad: str, text_ok: str):
         if bad and not self.alerts.get(name):
             self.bot.send(self.chat, '⚠️ ' + text_bad)
@@ -305,16 +305,16 @@ class Notifier:
         last = self.db.execute('SELECT max(event_time_ms) AS t FROM signal_events WHERE source=%s',
                                (self.source,)).fetchone()['t']
         hb_bad = hb is None or hb['age'] > 600 or (hb['details'] or {}).get('state') == 'error'
-        reason = 'không có heartbeat' if hb is None else (
-            f'heartbeat cũ {hb["age"] / 60:.0f} phút' if hb['age'] > 600 else str(hb['details'].get('error'))[:300])
-        self.alert('model', hb_bad, f'{self.health_service} có vấn đề: {html.escape(reason)}',
-                   f'{self.health_service} hoạt động lại.')
+        reason = 'no heartbeat' if hb is None else (
+            f'stale heartbeat {hb["age"] / 60:.0f} min' if hb['age'] > 600 else str(hb['details'].get('error'))[:300])
+        self.alert('model', hb_bad, f'{self.health_service} has a problem: {html.escape(reason)}',
+                   f'{self.health_service} is working again.')
         stale = last is not None and now_ms() - last > self.stale_ms
         self.alert('stale', stale,
-                   f'Không có tín hiệu giờ mới từ {fmt_time(last, self.tz) if last else "?"} — kiểm tra collector / '
-                   f'dữ liệu nến và vị thế.', 'Tín hiệu giờ đã cập nhật trở lại.')
+                   f'No new hourly signal since {fmt_time(last, self.tz) if last else "?"} — check the collector / '
+                   f'candle and positioning data.', 'Hourly signals are updating again.')
 
-    # -- 5. tổng kết ---------------------------------------------------------- #
+    # -- 5. summary ----------------------------------------------------------- #
     def daily(self):
         if self.daily_hour < 0:
             return
@@ -323,55 +323,55 @@ class Notifier:
             return
         key = 'daily:' + local.strftime('%Y-%m-%d')
         if not self.sent(key):
-            self.send_once(key, 'daily', self.report_text(title='📊 <b>Tổng kết</b>'))
+            self.send_once(key, 'daily', self.report_text(title='📊 <b>Summary</b>'))
 
     def mark(self, tr: dict):
         row = self.db.execute("""SELECT (data->>'close')::float AS c FROM observations WHERE instrument=%s
             AND kind='candle' AND timeframe='1m' ORDER BY period_start_ms DESC LIMIT 1""", (INSTRUMENT,)).fetchone()
         if not row or tr['entry'] is None:
             return None
-        sl_pct = float((tr['params'] or {}).get('sl_mult', 0.75)) * float(tr['b_pct'])
+        sl_pct = float((tr['params'] or {}).get('sl_mult', 1.0)) * float(tr['b_pct'])
         return int(tr['side']) * math.log(row['c'] / float(tr['entry'])) / sl_pct
 
-    def report_text(self, title='📊 <b>Trạng thái</b>') -> str:
+    def report_text(self, title='📊 <b>Status</b>') -> str:
         now = now_ms()
         eq = self.equity()
-        lines = [title + (f' · vốn paper ×{eq:.3f}' if eq is not None else ''),
+        lines = [title + (f' · paper equity ×{eq:.3f}' if eq is not None else ''),
                  format_summary('24h', summarize(self.closed(now - 86_400_000))),
-                 format_summary('7 ngày', summarize(self.closed(now - 7 * 86_400_000))),
-                 format_summary('30 ngày', summarize(self.closed(now - 30 * 86_400_000))),
-                 format_summary('Từ đầu', summarize(self.closed(0)))]
+                 format_summary('7 days', summarize(self.closed(now - 7 * 86_400_000))),
+                 format_summary('30 days', summarize(self.closed(now - 30 * 86_400_000))),
+                 format_summary('All time', summarize(self.closed(0)))]
         opened = self.open_trades()
         for tr in opened:
             if tr['status'] == 'PENDING':
-                lines.append(f'Chờ khớp: {"LONG" if tr["side"] > 0 else "SHORT"} (giờ {fmt_time(tr["hour_open_ms"], self.tz)})')
+                lines.append(f'Pending fill: {"LONG" if tr["side"] > 0 else "SHORT"} (hour {fmt_time(tr["hour_open_ms"], self.tz)})')
                 continue
-            lines.append(f'Đang mở: {"LONG" if tr["side"] > 0 else "SHORT"} từ {fmt_price(tr["entry"])} '
-                         f'({fmt_time(tr["entry_ms"], self.tz)}) · hiện {fmt_r(self.mark(tr))}')
+            lines.append(f'Open: {"LONG" if tr["side"] > 0 else "SHORT"} from {fmt_price(tr["entry"])} '
+                         f'({fmt_time(tr["entry_ms"], self.tz)}) · now {fmt_r(self.mark(tr))}')
         if not opened:
-            lines.append('Không có lệnh đang mở.')
+            lines.append('No open orders.')
         return '\n'.join(lines)
 
     def last_text(self) -> str:
         row = self.db.execute("""SELECT payload FROM signal_events WHERE source=%s
             ORDER BY event_time_ms DESC LIMIT 1""", (self.source,)).fetchone()
         if not row:
-            return 'Chưa có tín hiệu nào.'
+            return 'No signals yet.'
         ev = row['payload']
         s, d = ev.get('signal') or {}, ev['decision']
         if not s:
-            return f'🕐 Giờ {fmt_time(ev["hour_open_ms"], self.tz)}: không tính được ({d.get("error", "thiếu dữ liệu")}).'
-        return (f'🕐 Nến 1h {fmt_time(ev["hour_open_ms"], self.tz)} · giá đóng {fmt_price(ev["close"])}\n'
-                f'p_touch {s["p_touch"]:.3f} (ngưỡng {s.get("thr_touch") or float("nan"):.3f}) · p_lên {s["p_up"]:.3f} · '
-                f'độ tự tin {s["conf"]:.3f} (ngưỡng LONG {s.get("thr_long") or float("nan"):.3f} / '
+            return f'🕐 Hour {fmt_time(ev["hour_open_ms"], self.tz)}: could not be computed ({d.get("error", "missing data")}).'
+        return (f'🕐 1h candle {fmt_time(ev["hour_open_ms"], self.tz)} · close {fmt_price(ev["close"])}\n'
+                f'p_touch {s["p_touch"]:.3f} (threshold {s.get("thr_touch") or float("nan"):.3f}) · p_up {s["p_up"]:.3f} · '
+                f'confidence {s["conf"]:.3f} (LONG threshold {s.get("thr_long") or float("nan"):.3f} / '
                 f'SHORT {s.get("thr_short") or float("nan"):.3f})\n'
-                f'Hướng: {d["side"]} · Tín hiệu: {"CÓ" if d["good"] else "không"}'
-                + (f' · vào lệnh: {"có" if d.get("admitted") else "không (" + str(d.get("skip_reason")) + ")"}'
+                f'Direction: {d["side"]} · Signal: {"YES" if d["good"] else "no"}'
+                + (f' · order entered: {"yes" if d.get("admitted") else "no (" + str(d.get("skip_reason")) + ")"}'
                    if d['good'] else ''))
 
-    # -- 6. lệnh trong chat ---------------------------------------------------- #
+    # -- 6. chat commands ----------------------------------------------------- #
     def commands(self):
-        if self.update_offset is None:                 # bỏ qua tin gửi lúc bot tắt
+        if self.update_offset is None:                 # ignore messages sent while the bot was off
             old = self.bot.call('getUpdates', offset=-1, timeout=0)
             self.update_offset = old[-1]['update_id'] + 1 if old else 0
         for upd in self.bot.call('getUpdates', offset=self.update_offset, timeout=0,
@@ -386,8 +386,8 @@ class Notifier:
             elif cmd == '/last':
                 self.bot.send(self.chat, self.last_text())
             elif cmd in ('/help', '/start'):
-                self.bot.send(self.chat, '/status – thống kê, vốn paper và lệnh đang mở\n'
-                                         '/last – đầu ra model ở nến 1h gần nhất\n/help – trợ giúp')
+                self.bot.send(self.chat, '/status – statistics, paper equity and open orders\n'
+                                         '/last – model output for the latest 1h candle\n/help – help')
 
     def cycle(self, with_commands=True) -> dict:
         out = {'opened': self.push_opened(), 'closed': self.push_closed(), 'skipped': self.push_skipped()}
@@ -412,8 +412,8 @@ def telegram_worker(once: bool = False):
         bot = Telegram(token)
         notifier = Notifier(db, bot, chat)
         if env_bool('TELEGRAM_STARTUP_MESSAGE', 'true') and not once:
-            bot.send(chat, f'🤖 Bot chiến lược {SYMBOL} H1 ({notifier.source}) đã khởi động.\n'
-                           f'<i>Lệnh paper (forward test), không phải khuyến nghị giao dịch.</i>')
+            bot.send(chat, f'🤖 {SYMBOL} H1 strategy bot ({notifier.source}) has started.\n'
+                           f'<i>Paper orders (forward test), not trading advice.</i>')
         errors = 0
         while True:
             try:
@@ -436,17 +436,17 @@ def telegram_worker(once: bool = False):
 
 
 def telegram_setup():
-    """Kiểm tra token, liệt kê các chat đã nhắn bot (để lấy TELEGRAM_CHAT_ID) và gửi tin thử."""
+    """Check the token, list the chats that have messaged the bot (to get TELEGRAM_CHAT_ID) and send a test message."""
     token, chat = env('TELEGRAM_BOT_TOKEN', ''), env('TELEGRAM_CHAT_ID', '')
     if not token:
-        print('Chưa có TELEGRAM_BOT_TOKEN trong .env. Tạo bot với @BotFather rồi dán token vào .env.')
+        print('TELEGRAM_BOT_TOKEN is not set in .env. Create a bot with @BotFather and paste the token into .env.')
         raise SystemExit(2)
     bot = Telegram(token)
     me = bot.call('getMe')
     print(f'Bot OK: @{me.get("username")} (id {me.get("id")})')
     if chat and str(chat) == str(me.get('id')):
-        print(f'TELEGRAM_CHAT_ID={chat} là id của CHÍNH BOT, không phải chat của bạn. '
-              'Hãy dùng một id trong danh sách bên dưới (sau khi nhắn /start cho bot).')
+        print(f'TELEGRAM_CHAT_ID={chat} is the id of the BOT ITSELF, not of your chat. '
+              'Use one of the ids in the list below (after sending /start to the bot).')
         chat = ''
     chats = {}
     for upd in bot.call('getUpdates', timeout=0):
@@ -455,12 +455,12 @@ def telegram_setup():
         if c:
             chats[c['id']] = c.get('title') or c.get('username') or c.get('first_name') or ''
     if chats:
-        print('Các chat đã nhắn bot gần đây (dùng id làm TELEGRAM_CHAT_ID):')
+        print('Chats that recently messaged the bot (use the id as TELEGRAM_CHAT_ID):')
         for cid, name in chats.items():
             print(f'  {cid}\t{name}')
     else:
-        print('Chưa thấy chat nào. Mở Telegram, nhắn /start cho bot (hoặc thêm bot vào group và nhắn một câu), '
-              'rồi chạy lại lệnh này.')
+        print('No chats found yet. Open Telegram and send /start to the bot (or add the bot to a group and send a message), '
+              'then run this command again.')
     if chat:
-        bot.send(chat, '✅ Kết nối thành công. Bot sẽ gửi tín hiệu vào chat này.')
-        print(f'Đã gửi tin thử tới TELEGRAM_CHAT_ID={chat}')
+        bot.send(chat, '✅ Connected successfully. The bot will send signals to this chat.')
+        print(f'Test message sent to TELEGRAM_CHAT_ID={chat}')

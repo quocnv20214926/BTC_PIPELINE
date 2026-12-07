@@ -1,0 +1,3472 @@
+{
+ "now_ms": 1790071200000,
+ "trades": [
+  {
+   "trade_id": "5de8498b7c187510ab0068f1fa40e384b1e89c950965681a6c1de4be3f8210c2",
+   "signal_id": "5de8498b7c187510ab0068f1fa40e384b1e89c950965681a6c1de4be3f8210c2",
+   "hour_open_ms": 1745233200000,
+   "side": 1,
+   "status": "TP",
+   "b_pct": 0.0114824383529039,
+   "entry": 87222.7,
+   "tp": 88230.00134613247,
+   "sl": 86226.89877838797,
+   "risk_frac": 0.01,
+   "entry_ms": 1745237400000,
+   "exit_ms": 1745245500000,
+   "exit_close_ms": 1745245500000,
+   "exit_price": 88230.00134613247,
+   "r_gross": 0.9999999999999984,
+   "r_net": 0.9129104838827966,
+   "equity_after": 1.009129104838828,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "563644d1eeae4a8608eb4adf92a0030b653f55bc6b7221b0ced2f7035e35c8ab",
+   "signal_id": "563644d1eeae4a8608eb4adf92a0030b653f55bc6b7221b0ced2f7035e35c8ab",
+   "hour_open_ms": 1745247600000,
+   "side": 1,
+   "status": "SL",
+   "b_pct": 0.0119371179269059,
+   "entry": 87944.79396346,
+   "tp": 89000.89218388149,
+   "sl": 86901.22756630242,
+   "risk_frac": 0.01,
+   "entry_ms": 1745251200000,
+   "exit_ms": 1745254800000,
+   "exit_close_ms": 1745254800000,
+   "exit_price": 86901.22756630242,
+   "r_gross": -0.9999999999999932,
+   "r_net": -1.0586406203144008,
+   "equity_after": 0.9984460542235891,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "1c21a1d0703aa39b4c286f2ea838a045d3dd24f92b2b64c9b2e348106c1da6bb",
+   "signal_id": "1c21a1d0703aa39b4c286f2ea838a045d3dd24f92b2b64c9b2e348106c1da6bb",
+   "hour_open_ms": 1745841600000,
+   "side": 1,
+   "status": "SL",
+   "b_pct": 0.01,
+   "entry": 95233.07155810272,
+   "tp": 96190.17983920017,
+   "sl": 94285.48666352223,
+   "risk_frac": 0.01,
+   "entry_ms": 1745845500000,
+   "exit_ms": 1745847900000,
+   "exit_close_ms": 1745847900000,
+   "exit_price": 94285.48666352224,
+   "r_gross": -0.9999999999999948,
+   "r_net": -1.0699999999999947,
+   "equity_after": 0.9877626814433967,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "1bfbbd3b2078a383cbd6fee660bc6b0d9a0b6f93e2c4b7f80a19f0ae376a99b9",
+   "signal_id": "1bfbbd3b2078a383cbd6fee660bc6b0d9a0b6f93e2c4b7f80a19f0ae376a99b9",
+   "hour_open_ms": 1746698400000,
+   "side": 1,
+   "status": "TP",
+   "b_pct": 0.010125364271418,
+   "entry": 99679.4227002917,
+   "tp": 100693.84017196325,
+   "sl": 98675.2247495469,
+   "risk_frac": 0.01,
+   "entry_ms": 1746702000000,
+   "exit_ms": 1746717600000,
+   "exit_close_ms": 1746717600000,
+   "exit_price": 100693.84017196324,
+   "r_gross": 0.9999999999999946,
+   "r_net": 0.9308666847694536,
+   "equity_after": 0.9969574351695387,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "7a2b4e438a2b7e2d19978e9a6fb48dce49cffdd2bd11c756cc6d65a1960bc5eb",
+   "signal_id": "7a2b4e438a2b7e2d19978e9a6fb48dce49cffdd2bd11c756cc6d65a1960bc5eb",
+   "hour_open_ms": 1751479200000,
+   "side": 1,
+   "status": "TIMEOUT",
+   "b_pct": 0.01,
+   "entry": 109433.26968371928,
+   "tp": 110533.09232860747,
+   "sl": 108344.39045699415,
+   "risk_frac": 0.01,
+   "entry_ms": 1751483100000,
+   "exit_ms": 1751515200000,
+   "exit_close_ms": 1751515200000,
+   "exit_price": 108532.7,
+   "r_gross": -0.8263444147727731,
+   "r_net": -0.896344414772773,
+   "equity_after": 0.9880212628817346,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "b65cb6d3980061a7e1bb8f19425cb5cbb1a71a4fc4be44b58d226235c7cf1785",
+   "signal_id": "b65cb6d3980061a7e1bb8f19425cb5cbb1a71a4fc4be44b58d226235c7cf1785",
+   "hour_open_ms": 1752836400000,
+   "side": -1,
+   "status": "TP",
+   "b_pct": 0.0110379541420182,
+   "entry": 119241.2908384291,
+   "tp": 117932.34825215455,
+   "sl": 120564.76150558692,
+   "risk_frac": 0.01,
+   "entry_ms": 1752840300000,
+   "exit_ms": 1752848400000,
+   "exit_close_ms": 1752848400000,
+   "exit_price": 117932.34825215457,
+   "r_gross": 0.9999999999999968,
+   "r_net": 0.936582450788109,
+   "equity_after": 0.9972748966399401,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "a3de800a8862681e776ab84c781c59a256527e842bdd9110a480213b7ea001f7",
+   "signal_id": "a3de800a8862681e776ab84c781c59a256527e842bdd9110a480213b7ea001f7",
+   "hour_open_ms": 1754406000000,
+   "side": -1,
+   "status": "SL",
+   "b_pct": 0.01,
+   "entry": 112928.14996131428,
+   "tp": 111804.49609480033,
+   "sl": 114063.09673693146,
+   "risk_frac": 0.01,
+   "entry_ms": 1754409600000,
+   "exit_ms": 1754435700000,
+   "exit_close_ms": 1754435700000,
+   "exit_price": 114063.09673693146,
+   "r_gross": -0.9999999999999892,
+   "r_net": -1.0699999999999892,
+   "equity_after": 0.9866040552458928,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "de56a5488059759c00fdc65ca2b0e8174f7b47777c5774f824c41ac745d34d0a",
+   "signal_id": "de56a5488059759c00fdc65ca2b0e8174f7b47777c5774f824c41ac745d34d0a",
+   "hour_open_ms": 1754409600000,
+   "side": -1,
+   "status": "TIMEOUT",
+   "b_pct": 0.01,
+   "entry": 113176.67419236946,
+   "tp": 112050.54746843915,
+   "sl": 114314.11867803322,
+   "risk_frac": 0.01,
+   "entry_ms": 1754413200000,
+   "exit_ms": 1754445300000,
+   "exit_close_ms": 1754445300000,
+   "exit_price": 113777.3,
+   "r_gross": -0.5292942870821954,
+   "r_net": -0.5992942870821953,
+   "equity_after": 0.9806913935066829,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "266645c6f14adae68b9892e178ce8d01d3d21ebe5252ebb5497aef2f56063cf9",
+   "signal_id": "266645c6f14adae68b9892e178ce8d01d3d21ebe5252ebb5497aef2f56063cf9",
+   "hour_open_ms": 1758524400000,
+   "side": -1,
+   "status": "TIMEOUT",
+   "b_pct": 0.01,
+   "entry": 112510.74130915558,
+   "tp": 111391.24072812514,
+   "sl": 113641.49305807619,
+   "risk_frac": 0.01,
+   "entry_ms": 1758528300000,
+   "exit_ms": 1758560400000,
+   "exit_close_ms": 1758560400000,
+   "exit_price": 112426.3,
+   "r_gross": 0.075079953600125,
+   "r_net": 0.005079953600125,
+   "equity_after": 0.9807412121744334,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "e6fc69db17d9887ee73847babc2e86a7ef87beaefe892c6e63ea177c3a3995c3",
+   "signal_id": "e6fc69db17d9887ee73847babc2e86a7ef87beaefe892c6e63ea177c3a3995c3",
+   "hour_open_ms": 1759410000000,
+   "side": 1,
+   "status": "TP",
+   "b_pct": 0.01,
+   "entry": 119499.83514245947,
+   "tp": 120700.82845217171,
+   "sl": 118310.791915845,
+   "risk_frac": 0.01,
+   "entry_ms": 1759413600000,
+   "exit_ms": 1759431900000,
+   "exit_close_ms": 1759431900000,
+   "exit_price": 120700.82845217171,
+   "r_gross": 0.9999999999999892,
+   "r_net": 0.9299999999999892,
+   "equity_after": 0.9990678230283185,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "c7e1d34e731d06c2553fbd074c501198b214086d7e0f6f1c6f2fcebf3fff1fff",
+   "signal_id": "c7e1d34e731d06c2553fbd074c501198b214086d7e0f6f1c6f2fcebf3fff1fff",
+   "hour_open_ms": 1759413600000,
+   "side": 1,
+   "status": "TP",
+   "b_pct": 0.01,
+   "entry": 118708.73079353847,
+   "tp": 119901.77337236305,
+   "sl": 117527.55918671752,
+   "risk_frac": 0.01,
+   "entry_ms": 1759417200000,
+   "exit_ms": 1759420800000,
+   "exit_close_ms": 1759420800000,
+   "exit_price": 119901.77337236308,
+   "r_gross": 0.9999999999999892,
+   "r_net": 0.9299999999999892,
+   "equity_after": 0.9898621054476555,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "36c2106a757a3876ccbbb80ea371f2c7124b7b59ff929f2d1f2a570f88600d51",
+   "signal_id": "36c2106a757a3876ccbbb80ea371f2c7124b7b59ff929f2d1f2a570f88600d51",
+   "hour_open_ms": 1761796800000,
+   "side": -1,
+   "status": "SL",
+   "b_pct": 0.012954667862905,
+   "entry": 108574.0042365126,
+   "tp": 107176.53548876486,
+   "sl": 109989.69449974436,
+   "risk_frac": 0.01,
+   "entry_ms": 1761800400000,
+   "exit_ms": 1761803100000,
+   "exit_close_ms": 1761803100000,
+   "exit_price": 109989.69449974436,
+   "r_gross": -1.0,
+   "r_net": -1.054034577142993,
+   "equity_after": 0.9885373027244903,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "f52908ff396380ceb0197d42d81a45af14ed2d483ea613412a9ce10f0bd2824f",
+   "signal_id": "f52908ff396380ceb0197d42d81a45af14ed2d483ea613412a9ce10f0bd2824f",
+   "hour_open_ms": 1763110800000,
+   "side": -1,
+   "status": "TP",
+   "b_pct": 0.014830030479449,
+   "entry": 96880.01004817286,
+   "tp": 95453.87747837363,
+   "sl": 98327.44981009848,
+   "risk_frac": 0.01,
+   "entry_ms": 1763114400000,
+   "exit_ms": 1763123400000,
+   "exit_close_ms": 1763123400000,
+   "exit_price": 95453.87747837364,
+   "r_gross": 1.0000000000000049,
+   "r_net": 0.9527984786700228,
+   "equity_after": 0.9979560711059349,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "ef2299a92dcbb777b68a78e2c1dc5deddbad3e50019b3e4a4e71ea45d8516379",
+   "signal_id": "ef2299a92dcbb777b68a78e2c1dc5deddbad3e50019b3e4a4e71ea45d8516379",
+   "hour_open_ms": 1764576000000,
+   "side": -1,
+   "status": "TP",
+   "b_pct": 0.0163862324660549,
+   "entry": 86687.9,
+   "tp": 85278.98683324577,
+   "sl": 88120.0901355031,
+   "risk_frac": 0.01,
+   "entry_ms": 1764580200000,
+   "exit_ms": 1764593100000,
+   "exit_close_ms": 1764593100000,
+   "exit_price": 85278.98683324577,
+   "r_gross": 0.9999999999999988,
+   "r_net": 0.9389731592010804,
+   "equity_after": 1.0073266107542374,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "8f1e1e453767b05d78288978dc42119be081bfee02dd4bde643be5dd1a68b119",
+   "signal_id": "8f1e1e453767b05d78288978dc42119be081bfee02dd4bde643be5dd1a68b119",
+   "hour_open_ms": 1766991600000,
+   "side": 1,
+   "status": "SL",
+   "b_pct": 0.0100724077146135,
+   "entry": 89537.89553370279,
+   "tp": 90444.31497323979,
+   "sl": 88640.56009464292,
+   "risk_frac": 0.01,
+   "entry_ms": 1766995200000,
+   "exit_ms": 1767000600000,
+   "exit_close_ms": 1767000600000,
+   "exit_price": 88640.56009464292,
+   "r_gross": -0.9999999999999944,
+   "r_net": -1.069496789628993,
+   "equity_after": 0.9965532849911422,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "5b15f692c2c5ec275b7b09c5337c42ea3191ae58174f498d722a0521bfcbfda3",
+   "signal_id": "5b15f692c2c5ec275b7b09c5337c42ea3191ae58174f498d722a0521bfcbfda3",
+   "hour_open_ms": 1767369600000,
+   "side": 1,
+   "status": "SL",
+   "b_pct": 0.01,
+   "entry": 90546.3,
+   "tp": 91456.3054438532,
+   "sl": 89645.3492616023,
+   "risk_frac": 0.01,
+   "entry_ms": 1767373800000,
+   "exit_ms": 1767379800000,
+   "exit_close_ms": 1767379800000,
+   "exit_price": 89645.3492616023,
+   "r_gross": -0.9999999999999948,
+   "r_net": -1.0999999999999948,
+   "equity_after": 0.9855911988562397,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "a9614389d6d72dfdc9e2ff111f79fc2b8b3b045234900c6b9598e8b91031759b",
+   "signal_id": "a9614389d6d72dfdc9e2ff111f79fc2b8b3b045234900c6b9598e8b91031759b",
+   "hour_open_ms": 1768294800000,
+   "side": 1,
+   "status": "TP",
+   "b_pct": 0.01,
+   "entry": 92193.4917280286,
+   "tp": 93120.05172396815,
+   "sl": 91276.15115809003,
+   "risk_frac": 0.01,
+   "entry_ms": 1768298400000,
+   "exit_ms": 1768318500000,
+   "exit_close_ms": 1768318500000,
+   "exit_price": 93120.05172396814,
+   "r_gross": 0.9999999999999892,
+   "r_net": 0.9299999999999892,
+   "equity_after": 0.9947571970056026,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "445d7c0dda27c73fa9018acffe3f5d9ccd86961db3141736fa451e725a37c406",
+   "signal_id": "445d7c0dda27c73fa9018acffe3f5d9ccd86961db3141736fa451e725a37c406",
+   "hour_open_ms": 1768410000000,
+   "side": 1,
+   "status": "TIMEOUT",
+   "b_pct": 0.011442001894659,
+   "entry": 96839.68215789871,
+   "tp": 97954.08532816335,
+   "sl": 95737.95731974996,
+   "risk_frac": 0.01,
+   "entry_ms": 1768413600000,
+   "exit_ms": 1768445700000,
+   "exit_close_ms": 1768445700000,
+   "exit_price": 96297.3,
+   "r_gross": -0.490872921697261,
+   "r_net": -0.5520510272809309,
+   "equity_after": 0.9892656296805822,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "e0b5756ea49e83cfdd75d8c65e7bf888320d8796fac595bc41d71648f6da201c",
+   "signal_id": "e0b5756ea49e83cfdd75d8c65e7bf888320d8796fac595bc41d71648f6da201c",
+   "hour_open_ms": 1768892400000,
+   "side": -1,
+   "status": "TP",
+   "b_pct": 0.01,
+   "entry": 91050.1,
+   "tp": 90144.13636784513,
+   "sl": 91965.16871803021,
+   "risk_frac": 0.01,
+   "entry_ms": 1768896600000,
+   "exit_ms": 1768921200000,
+   "exit_close_ms": 1768921200000,
+   "exit_price": 90144.13636784512,
+   "r_gross": 1.000000000000006,
+   "r_net": 0.900000000000006,
+   "equity_after": 0.9981690203477075,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "0842c37b839a10871009947ae40e8b5f06b119af4387a5009307d7029efaabb4",
+   "signal_id": "0842c37b839a10871009947ae40e8b5f06b119af4387a5009307d7029efaabb4",
+   "hour_open_ms": 1768896000000,
+   "side": -1,
+   "status": "TP",
+   "b_pct": 0.01,
+   "entry": 90990.6,
+   "tp": 90085.22840273706,
+   "sl": 91905.0707330887,
+   "risk_frac": 0.01,
+   "entry_ms": 1768900200000,
+   "exit_ms": 1768921500000,
+   "exit_close_ms": 1768921500000,
+   "exit_price": 90085.22840273706,
+   "r_gross": 0.9999999999999948,
+   "r_net": 0.8999999999999947,
+   "equity_after": 1.0071525415308367,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "736c334078b14480f39b7787b6eb2a1269b799959d202289834e310a5c2b9646",
+   "signal_id": "736c334078b14480f39b7787b6eb2a1269b799959d202289834e310a5c2b9646",
+   "hour_open_ms": 1773136800000,
+   "side": 1,
+   "status": "SL",
+   "b_pct": 0.016562589553977,
+   "entry": 70679.04435743163,
+   "tp": 71859.4204180854,
+   "sl": 69518.05737111854,
+   "risk_frac": 0.01,
+   "entry_ms": 1773140400000,
+   "exit_ms": 1773151500000,
+   "exit_close_ms": 1773151500000,
+   "exit_price": 69518.05737111854,
+   "r_gross": -0.9999999999999964,
+   "r_net": -1.0422639224209873,
+   "equity_after": 0.9966553539467148,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "58d7b96edd1ff89de2426135fcc0cd80a8c56e687a4cce9147e828b5db991216",
+   "signal_id": "58d7b96edd1ff89de2426135fcc0cd80a8c56e687a4cce9147e828b5db991216",
+   "hour_open_ms": 1775469600000,
+   "side": 1,
+   "status": "TIMEOUT",
+   "b_pct": 0.0104935801157447,
+   "entry": 69702.6189033855,
+   "tp": 70437.90003774608,
+   "sl": 68975.01315892521,
+   "risk_frac": 0.01,
+   "entry_ms": 1775473200000,
+   "exit_ms": 1775505300000,
+   "exit_close_ms": 1775505300000,
+   "exit_price": 69704.8,
+   "r_gross": 0.002981915485327,
+   "r_net": -0.0637255372885559,
+   "equity_after": 0.9960202299674972,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "37bd9506d7045b971674f3b6e6b367589da1cabf21cb5326f0ce5350ad57217a",
+   "signal_id": "37bd9506d7045b971674f3b6e6b367589da1cabf21cb5326f0ce5350ad57217a",
+   "hour_open_ms": 1777636800000,
+   "side": 1,
+   "status": "TIMEOUT",
+   "b_pct": 0.01,
+   "entry": 78159.2,
+   "tp": 78944.71301916489,
+   "sl": 77381.50296596797,
+   "risk_frac": 0.01,
+   "entry_ms": 1777641000000,
+   "exit_ms": 1777673100000,
+   "exit_close_ms": 1777673100000,
+   "exit_price": 78233.1,
+   "r_gross": 0.0945059385919246,
+   "r_net": -0.0054940614080754,
+   "equity_after": 0.995965508004426,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "e5bcefe810f0e626126275ceeb6a7aa73452b322f024265850f4192851350209",
+   "signal_id": "e5bcefe810f0e626126275ceeb6a7aa73452b322f024265850f4192851350209",
+   "hour_open_ms": 1777978800000,
+   "side": 1,
+   "status": "TIMEOUT",
+   "b_pct": 0.0103314107778785,
+   "entry": 80931.28248387542,
+   "tp": 81771.75094463685,
+   "sl": 80099.45254711981,
+   "risk_frac": 0.01,
+   "entry_ms": 1777982400000,
+   "exit_ms": 1778014500000,
+   "exit_close_ms": 1778014500000,
+   "exit_price": 81607.2,
+   "r_gross": 0.8050268583238369,
+   "r_net": 0.737272316853196,
+   "equity_after": 1.0033084859803487,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "6e3c4597825f570ef91e7e721384b97d147bef1615b12153de8b631a0c7ad7d7",
+   "signal_id": "6e3c4597825f570ef91e7e721384b97d147bef1615b12153de8b631a0c7ad7d7",
+   "hour_open_ms": 1779116400000,
+   "side": -1,
+   "status": "SL",
+   "b_pct": 0.01,
+   "entry": 76308.0,
+   "tp": 75548.72271373152,
+   "sl": 77074.90814985869,
+   "risk_frac": 0.01,
+   "entry_ms": 1779120600000,
+   "exit_ms": 1779135900000,
+   "exit_close_ms": 1779135900000,
+   "exit_price": 77074.90814985869,
+   "r_gross": -0.9999999999999892,
+   "r_net": -1.0999999999999892,
+   "equity_after": 0.992272092634565,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "3c8100da6e6a33cef8e8dcde3ae3336e59082908689a0ad8c5a4ec1494233837",
+   "signal_id": "3c8100da6e6a33cef8e8dcde3ae3336e59082908689a0ad8c5a4ec1494233837",
+   "hour_open_ms": 1779987600000,
+   "side": -1,
+   "status": "TIMEOUT",
+   "b_pct": 0.010188796737621,
+   "entry": 73555.66264148655,
+   "tp": 72810.02397681122,
+   "sl": 74308.93730170056,
+   "risk_frac": 0.01,
+   "entry_ms": 1779991200000,
+   "exit_ms": 1780023300000,
+   "exit_close_ms": 1780023300000,
+   "exit_price": 73201.9,
+   "r_gross": 0.4731724128319409,
+   "r_net": 0.404469501386537,
+   "equity_after": 0.9962855306200417,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "00c70ca76ddb2ba777dd96cf9cf6635c8f09fd10c89a56777b6ca23ddafc45b4",
+   "signal_id": "00c70ca76ddb2ba777dd96cf9cf6635c8f09fd10c89a56777b6ca23ddafc45b4",
+   "hour_open_ms": 1782208800000,
+   "side": -1,
+   "status": "TIMEOUT",
+   "b_pct": 0.0118450306626716,
+   "entry": 62327.302511605376,
+   "tp": 61593.38889780726,
+   "sl": 63069.96104433322,
+   "risk_frac": 0.01,
+   "entry_ms": 1782212400000,
+   "exit_ms": 1782244500000,
+   "exit_close_ms": 1782244500000,
+   "exit_price": 62365.7,
+   "r_gross": -0.0519941586916401,
+   "r_net": -0.111090670970496,
+   "equity_after": 0.9951787503392939,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "3cd970d488b601423b802b463111fa82f4abf4b995b16ce91e47527f468b0ded",
+   "signal_id": "3cd970d488b601423b802b463111fa82f4abf4b995b16ce91e47527f468b0ded",
+   "hour_open_ms": 1782316800000,
+   "side": -1,
+   "status": "SL",
+   "b_pct": 0.0134152216871768,
+   "entry": 59848.43053765852,
+   "tp": 59050.91197912469,
+   "sl": 60656.7200704227,
+   "risk_frac": 0.01,
+   "entry_ms": 1782320400000,
+   "exit_ms": 1782331500000,
+   "exit_close_ms": 1782331500000,
+   "exit_price": 60656.7200704227,
+   "r_gross": -1.0000000000000018,
+   "r_net": -1.052179532796624,
+   "equity_after": 0.9847076832134827,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "3a9257b0a10483a0addacbfffccdca5cd03c39dbebaa29094995720fb7abe8cc",
+   "signal_id": "3a9257b0a10483a0addacbfffccdca5cd03c39dbebaa29094995720fb7abe8cc",
+   "hour_open_ms": 1785754800000,
+   "side": -1,
+   "status": "SL",
+   "b_pct": 0.01,
+   "entry": 62565.374868065446,
+   "tp": 61942.838986582574,
+   "sl": 63194.16733917311,
+   "risk_frac": 0.01,
+   "entry_ms": 1785758400000,
+   "exit_ms": 1785765000000,
+   "exit_close_ms": 1785765000000,
+   "exit_price": 63194.16733917311,
+   "r_gross": -0.9999999999999892,
+   "r_net": -1.0699999999999892,
+   "equity_after": 0.9741713110030985,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "68cb0cbada481ba40ecbb87942f64d5fe859ccf9d8621b2ede9c913899788000",
+   "signal_id": "68cb0cbada481ba40ecbb87942f64d5fe859ccf9d8621b2ede9c913899788000",
+   "hour_open_ms": 1786694400000,
+   "side": -1,
+   "status": "TIMEOUT",
+   "b_pct": 0.01,
+   "entry": 62830.6,
+   "tp": 62205.42508436048,
+   "sl": 63462.05802799852,
+   "risk_frac": 0.01,
+   "entry_ms": 1786698600000,
+   "exit_ms": 1786730700000,
+   "exit_close_ms": 1786730700000,
+   "exit_price": 63002.9,
+   "r_gross": -0.2738541130650394,
+   "r_net": -0.3738541130650394,
+   "equity_after": 0.9705293314886138,
+   "state": {
+    "maker": false
+   }
+  },
+  {
+   "trade_id": "a5cd34d55b55fcc340500c82ef1486f1fc37a4722fc5f5e9bb50083a014d5864",
+   "signal_id": "a5cd34d55b55fcc340500c82ef1486f1fc37a4722fc5f5e9bb50083a014d5864",
+   "hour_open_ms": 1789477200000,
+   "side": -1,
+   "status": "OPEN",
+   "b_pct": 0.01,
+   "entry": 76626.80382515829,
+   "tp": 75864.35438782809,
+   "sl": 77396.9160067269,
+   "risk_frac": 0.01,
+   "entry_ms": 1789480800000,
+   "exit_ms": null,
+   "exit_close_ms": null,
+   "exit_price": null,
+   "r_gross": null,
+   "r_net": null,
+   "equity_after": null,
+   "state": {
+    "maker": true
+   }
+  },
+  {
+   "trade_id": "70afa03462cbf4d8f95a5d15bedc4d6b8aa5dfe61eea477be8acd82780028e33",
+   "signal_id": "70afa03462cbf4d8f95a5d15bedc4d6b8aa5dfe61eea477be8acd82780028e33",
+   "hour_open_ms": 1790064000000,
+   "side": -1,
+   "status": "PENDING",
+   "b_pct": 0.0125835779559932,
+   "entry": null,
+   "tp": 84732.0311454607,
+   "sl": 86891.55594961123,
+   "risk_frac": 0.01,
+   "entry_ms": null,
+   "exit_ms": null,
+   "exit_close_ms": null,
+   "exit_price": null,
+   "r_gross": null,
+   "r_net": null,
+   "equity_after": null,
+   "state": {
+    "maker": false
+   }
+  }
+ ],
+ "signals": [
+  {
+   "signal_id": "5de8498b7c187510ab0068f1fa40e384b1e89c950965681a6c1de4be3f8210c2",
+   "event_time_ms": 1745236800000,
+   "close": 86936.4,
+   "signal": {
+    "p_touch": 0.778046727180481,
+    "p_up": 0.584492564201355,
+    "conf": 0.0844925642013549,
+    "b_pct": 0.0114824383529039,
+    "thr_touch": 0.5823107957839966,
+    "thr_long": 0.0767294406890869,
+    "thr_short": 0.1189639598131179
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 88230.00134613247,
+    "sl_ref": 86226.89877838797,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1165036678314209,
+     "total": 0.928494487205171,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.9659258127212524,
+       "contrib": 0.5462632298469543
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.2790439248085022
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.3196585774421692,
+       "contrib": 0.10551728755235672
+      },
+      {
+       "feature": "abs_trend_1d_z",
+       "value": 1.677046537399292,
+       "contrib": 0.0800622545182705
+      },
+      {
+       "feature": "dow_cos",
+       "value": 1.0,
+       "contrib": 0.07909624874591828
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.01761702299118042,
+     "total": 0.6372636756790598,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": -0.40791162848472595,
+       "contrib": 0.27926043421030045
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -2.3224222660064697,
+       "contrib": 0.2022170178592205
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.22460922598838806,
+       "contrib": 0.16802095919847487
+      },
+      {
+       "feature": "p_top_minus_crowd",
+       "value": 1.0755133628845215,
+       "contrib": 0.05183876845985651
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.011030269786715508,
+       "contrib": 0.04969911118969321
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "563644d1eeae4a8608eb4adf92a0030b653f55bc6b7221b0ced2f7035e35c8ab",
+   "event_time_ms": 1745251200000,
+   "close": 87997.4,
+   "signal": {
+    "p_touch": 0.6762686967849731,
+    "p_up": 0.6092677116394043,
+    "conf": 0.1092677116394043,
+    "b_pct": 0.0119371179269059,
+    "thr_touch": 0.5823107957839966,
+    "thr_long": 0.0784971892833707,
+    "thr_short": 0.1189639598131179
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 89000.89218388149,
+    "sl_ref": 86901.22756630242,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1165036678314209,
+     "total": 0.5428757483168738,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.7071067690849304,
+       "contrib": 0.2869955897331238
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.18021000325679778
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.2832355499267578,
+       "contrib": 0.13867509961128235
+      },
+      {
+       "feature": "abs_trend_1d_z",
+       "value": 2.073546886444092,
+       "contrib": 0.10116917937994004
+      },
+      {
+       "feature": "hour_sin",
+       "value": -0.7071067690849304,
+       "contrib": -0.08791207820177079
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.01761702299118042,
+     "total": 0.8912990369675755,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -2.6607296466827393,
+       "contrib": 0.24130149334669113
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": -0.4954722225666046,
+       "contrib": 0.23037986233830451
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.3347204625606537,
+       "contrib": 0.18470531105995178
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.08756057173013687,
+       "contrib": 0.13285438790917398
+      },
+      {
+       "feature": "x1d_up",
+       "value": 1.1303555965423584,
+       "contrib": 0.06310435757040977
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "1c21a1d0703aa39b4c286f2ea838a045d3dd24f92b2b64c9b2e348106c1da6bb",
+   "event_time_ms": 1745845200000,
+   "close": 95280.7,
+   "signal": {
+    "p_touch": 0.7655014991760254,
+    "p_up": 0.6252613067626953,
+    "conf": 0.1252613067626953,
+    "b_pct": 0.01,
+    "thr_touch": 0.6477730870246887,
+    "thr_long": 0.1104953825473785,
+    "thr_short": 0.1139112591743469
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 96190.17983920017,
+    "sl_ref": 94285.48666352223,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1165036678314209,
+     "total": 0.8762498216456153,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -1.0,
+       "contrib": 0.5302511155605316
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.2685848355293274
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.02459999918937683,
+       "contrib": -0.19243977963924408
+      },
+      {
+       "feature": "rel_l1_l2_size",
+       "value": 0.6320608854293823,
+       "contrib": -0.1290288209915161
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.36368855834007263,
+       "contrib": 0.11975156366825104
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.01761702299118042,
+     "total": 0.8103344168333932,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": -0.4718186557292938,
+       "contrib": 0.20987718179821968
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.3367134630680084,
+       "contrib": 0.14451675862073898
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.020383186638355255,
+       "contrib": 0.10895747763570399
+      },
+      {
+       "feature": "d_pivot_hhll",
+       "value": -2.6249372959136963,
+       "contrib": 0.10001157000660896
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.07192467898130417,
+       "contrib": 0.0969507273286581
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "1bfbbd3b2078a383cbd6fee660bc6b0d9a0b6f93e2c4b7f80a19f0ae376a99b9",
+   "event_time_ms": 1746702000000,
+   "close": 99729.9,
+   "signal": {
+    "p_touch": 0.8328429460525513,
+    "p_up": 0.6330869197845459,
+    "conf": 0.1330869197845459,
+    "b_pct": 0.010125364271418,
+    "thr_touch": 0.705134391784668,
+    "thr_long": 0.1261831521987915,
+    "thr_short": 0.1189720332622528
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 100693.84017196325,
+    "sl_ref": 98675.2247495469,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1165036678314209,
+     "total": 1.1886502125911647,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.8660253882408142,
+       "contrib": 0.565574300289154
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.4338837265968323,
+       "contrib": 0.2680900990962982
+      },
+      {
+       "feature": "log_sigma",
+       "value": -5.632432460784912,
+       "contrib": 0.08736047595739364
+      },
+      {
+       "feature": "barrier_pct",
+       "value": 0.010125364176928997,
+       "contrib": 0.08460667878389358
+      },
+      {
+       "feature": "abs_trend_1d_z",
+       "value": 1.5943868160247803,
+       "contrib": 0.08455770015716553
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.01761702299118042,
+     "total": 0.688207567966856,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": -0.6848692297935486,
+       "contrib": 0.275461545586586
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.5469117164611816,
+       "contrib": 0.2411794712767005
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.7570022344589233,
+       "contrib": 0.17028044313192367
+      },
+      {
+       "feature": "d_ret_24",
+       "value": 1.5943868160247803,
+       "contrib": -0.05559534542262554
+      },
+      {
+       "feature": "d_ret_12",
+       "value": 2.051259994506836,
+       "contrib": 0.05269108493812382
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "7a2b4e438a2b7e2d19978e9a6fb48dce49cffdd2bd11c756cc6d65a1960bc5eb",
+   "event_time_ms": 1751482800000,
+   "close": 109487.9,
+   "signal": {
+    "p_touch": 0.6637454032897949,
+    "p_up": 0.6670339107513428,
+    "conf": 0.1670339107513427,
+    "b_pct": 0.01,
+    "thr_touch": 0.6070519089698792,
+    "thr_long": 0.1292840600013731,
+    "thr_short": 0.0581767320632934
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 110533.09232860747,
+    "sl_ref": 108344.39045699415,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11031123995780945,
+     "total": 0.6293306372870574,
+     "top": [
+      {
+       "feature": "dow_sin",
+       "value": 0.9749279022216797,
+       "contrib": 0.1826058715581894
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.1383209079504013,
+       "contrib": 0.1368162751197815
+      },
+      {
+       "feature": "hour_cos",
+       "value": -1.8369701465288538e-16,
+       "contrib": 0.1084551602602005
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.4129999876022339,
+       "contrib": -0.09820878058671952
+      },
+      {
+       "feature": "w24_rng",
+       "value": 5.027196407318115,
+       "contrib": 0.09228943139314652
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.011689257621765137,
+     "total": 1.3399006740975892,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": -0.7561838626861572,
+       "contrib": 0.30268299728631975
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.8238778114318848,
+       "contrib": 0.25017957016825676
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.029734263196587563,
+       "contrib": 0.20247545016463847
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.5465485453605652,
+       "contrib": 0.19103336967527867
+      },
+      {
+       "feature": "d_ret_12",
+       "value": 2.194936990737915,
+       "contrib": 0.13091952130198478
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "b65cb6d3980061a7e1bb8f19425cb5cbb1a71a4fc4be44b58d226235c7cf1785",
+   "event_time_ms": 1752840000000,
+   "close": 119175.5,
+   "signal": {
+    "p_touch": 0.7220827341079712,
+    "p_up": 0.4342383742332458,
+    "conf": 0.0657616257667541,
+    "b_pct": 0.0110379541420182,
+    "thr_touch": 0.6644707918167114,
+    "thr_long": 0.1373881816864013,
+    "thr_short": 0.0560281753540038
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 117932.34825215455,
+    "sl_ref": 120564.76150558692,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11031123995780945,
+     "total": 0.8841880898311502,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.9659258127212524,
+       "contrib": 0.719425892829895
+      },
+      {
+       "feature": "dow_sin",
+       "value": -0.4338837265968323,
+       "contrib": 0.14477335214614867
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": 0.06933671981096268,
+       "contrib": -0.08480873554944993
+      },
+      {
+       "feature": "log_sigma",
+       "value": -5.546136379241943,
+       "contrib": 0.07921270728111267
+      },
+      {
+       "feature": "barrier_pct",
+       "value": 0.01103795412927866,
+       "contrib": 0.07750221043825149
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.011689257621765137,
+     "total": -0.8008195294867619,
+     "top": [
+      {
+       "feature": "p_top_pos_ls",
+       "value": 0.6508464813232422,
+       "contrib": -0.3250868134200573
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": -0.3230798542499542,
+       "contrib": 0.30328662097454073
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.11833351105451584,
+       "contrib": -0.22328420281410216
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 0.8977536559104919,
+       "contrib": -0.1517530359327793
+      },
+      {
+       "feature": "x1d_dn",
+       "value": 3.8183839321136475,
+       "contrib": 0.07467846274375915
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "a3de800a8862681e776ab84c781c59a256527e842bdd9110a480213b7ea001f7",
+   "event_time_ms": 1754409600000,
+   "close": 112871.8,
+   "signal": {
+    "p_touch": 0.7574185132980347,
+    "p_up": 0.4203240275382995,
+    "conf": 0.0796759724617004,
+    "b_pct": 0.01,
+    "thr_touch": 0.6350896954536438,
+    "thr_long": 0.1216954946517944,
+    "thr_short": 0.0728301167488098
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 111804.49609480033,
+    "sl_ref": 114063.09673693146,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11031123995780945,
+     "total": 1.0531761267324329,
+     "top": [
+      {
+       "feature": "trend_5d_z",
+       "value": -1.3687090873718262,
+       "contrib": 0.2973571062088013
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.7071067690849304,
+       "contrib": 0.255801859498024
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.47839999198913574,
+       "contrib": -0.18050516843795777
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.16969593167304992
+      },
+      {
+       "feature": "rvol",
+       "value": 2.1484322547912598,
+       "contrib": 0.1326091170310974
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.011689257621765137,
+     "total": -0.6833622488065882,
+     "top": [
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.15445159375667572,
+       "contrib": -0.21745985448360444
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.0565258264541626,
+       "contrib": -0.130251257866621
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": 0.6345393061637878,
+       "contrib": -0.11531162187457085
+      },
+      {
+       "feature": "d_ret_6",
+       "value": -2.0516927242279053,
+       "contrib": -0.11328456088667735
+      },
+      {
+       "feature": "d_pivot_hhll",
+       "value": -1.7531431913375854,
+       "contrib": 0.0984746826812625
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "de56a5488059759c00fdc65ca2b0e8174f7b47777c5774f824c41ac745d34d0a",
+   "event_time_ms": 1754413200000,
+   "close": 113120.0,
+   "signal": {
+    "p_touch": 0.7105233669281006,
+    "p_up": 0.422878623008728,
+    "conf": 0.0771213769912719,
+    "b_pct": 0.01,
+    "thr_touch": 0.6388657093048096,
+    "thr_long": 0.1219050347805022,
+    "thr_short": 0.0729499816894531
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 112050.54746843915,
+    "sl_ref": 114314.11867803322,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11031123995780945,
+     "total": 0.8314335058952564,
+     "top": [
+      {
+       "feature": "trend_5d_z",
+       "value": -1.365991473197937,
+       "contrib": 0.2886925458908081
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.2179616153240204
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.47839999198913574,
+       "contrib": -0.17916447222232817
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.16176057755947112
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -1.2299838066101074,
+       "contrib": 0.09834880083799362
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.011689257621765137,
+     "total": -0.6148703269805993,
+     "top": [
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.11892999708652496,
+       "contrib": -0.17687657475471497
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.0799847841262817,
+       "contrib": -0.13329799324274064
+      },
+      {
+       "feature": "d_ret_6",
+       "value": -1.9406276941299438,
+       "contrib": -0.12167724303435534
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": 0.6287990212440491,
+       "contrib": -0.11596651636064052
+      },
+      {
+       "feature": "d_pivot_hhll",
+       "value": -1.7583647966384888,
+       "contrib": 0.08762568328529596
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "266645c6f14adae68b9892e178ce8d01d3d21ebe5252ebb5497aef2f56063cf9",
+   "event_time_ms": 1758528000000,
+   "close": 112454.4,
+   "signal": {
+    "p_touch": 0.8254289627075195,
+    "p_up": 0.3630498349666595,
+    "conf": 0.1369501650333404,
+    "b_pct": 0.01,
+    "thr_touch": 0.5495875477790833,
+    "thr_long": 0.0997787833213806,
+    "thr_short": 0.0930046051740646
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 111391.24072812514,
+    "sl_ref": 113641.49305807619,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11031123995780945,
+     "total": 1.4385673254088032,
+     "top": [
+      {
+       "feature": "trend_5d_z",
+       "value": -1.6072207689285278,
+       "contrib": 0.4375090003013611
+      },
+      {
+       "feature": "barrier_ratio",
+       "value": 1.5310934782028198,
+       "contrib": -0.33918615579605105
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.22041444182395936
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.258819043636322,
+       "contrib": 0.19330706000328063
+      },
+      {
+       "feature": "w24_rv",
+       "value": 1.3073488473892212,
+       "contrib": 0.1458315759897232
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.011689257621765137,
+     "total": -0.993136620589212,
+     "top": [
+      {
+       "feature": "d_pivot_hhll",
+       "value": -12.083539962768555,
+       "contrib": -0.26729002213105557
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.6379640102386475,
+       "contrib": -0.17770243883132936
+      },
+      {
+       "feature": "d_ret_12",
+       "value": -3.2768189907073975,
+       "contrib": -0.17703458443284034
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": 0.5534142851829529,
+       "contrib": -0.132009556889534
+      },
+      {
+       "feature": "x3d_up",
+       "value": 17.347684860229492,
+       "contrib": -0.12572832144796847
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "e6fc69db17d9887ee73847babc2e86a7ef87beaefe892c6e63ea177c3a3995c3",
+   "event_time_ms": 1759413600000,
+   "close": 119559.6,
+   "signal": {
+    "p_touch": 0.7885385751724243,
+    "p_up": 0.5842287540435791,
+    "conf": 0.0842287540435791,
+    "b_pct": 0.01,
+    "thr_touch": 0.5879334807395935,
+    "thr_long": 0.0831546545028686,
+    "thr_short": 0.0830649107694625
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 120700.82845217171,
+    "sl_ref": 118310.791915845,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1096141591668129,
+     "total": 1.3673957014296318,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.9659258127212524,
+       "contrib": 0.6404621839523316
+      },
+      {
+       "feature": "abs_trend_5d_z",
+       "value": 2.680379629135132,
+       "contrib": 0.25909562706947326
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.4338837265968323,
+       "contrib": 0.23658621907234192
+      },
+      {
+       "feature": "barrier_pct",
+       "value": 0.009999999776482582,
+       "contrib": 0.09990473985671997
+      },
+      {
+       "feature": "hour_sin",
+       "value": -0.258819043636322,
+       "contrib": 0.06881307363510132
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.02098802328109741,
+     "total": 0.764758956600781,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": -0.27981725335121155,
+       "contrib": 0.3293035015463829
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.044110242277383804,
+       "contrib": 0.32229888066649437
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.7479784488677979,
+       "contrib": 0.24307078048586844
+      },
+      {
+       "feature": "p_top_minus_crowd",
+       "value": 1.0326334238052368,
+       "contrib": 0.10208183415234089
+      },
+      {
+       "feature": "d_ret_24",
+       "value": 1.5757989883422852,
+       "contrib": -0.09598063528537751
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "c7e1d34e731d06c2553fbd074c501198b214086d7e0f6f1c6f2fcebf3fff1fff",
+   "event_time_ms": 1759417200000,
+   "close": 118768.0,
+   "signal": {
+    "p_touch": 0.723349928855896,
+    "p_up": 0.6002593636512756,
+    "conf": 0.1002593636512756,
+    "b_pct": 0.01,
+    "thr_touch": 0.5879334807395935,
+    "thr_long": 0.0835380792617798,
+    "thr_short": 0.0830550074577331
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 119901.77337236305,
+    "sl_ref": 117527.55918671752,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1096141591668129,
+     "total": 1.0007112403851353,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.8660253882408142,
+       "contrib": 0.5059010565280915
+      },
+      {
+       "feature": "abs_trend_5d_z",
+       "value": 2.4356682300567627,
+       "contrib": 0.26231382191181185
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.4338837265968323,
+       "contrib": 0.19660268127918243
+      },
+      {
+       "feature": "barrier_pct",
+       "value": 0.009999999776482582,
+       "contrib": 0.08488012403249741
+      },
+      {
+       "feature": "dow_cos",
+       "value": -0.9009688496589661,
+       "contrib": -0.06930012702941894
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.02098802328109741,
+     "total": 0.9782872810439585,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": -0.32500946521759033,
+       "contrib": 0.41739468798041346
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.03618694469332695,
+       "contrib": 0.3221958167850971
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.857526421546936,
+       "contrib": 0.24808568954467775
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.036456700414419174,
+       "contrib": 0.11430982127785683
+      },
+      {
+       "feature": "p_top_minus_crowd",
+       "value": 0.9650611281394958,
+       "contrib": 0.10316450875252485
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "36c2106a757a3876ccbbb80ea371f2c7124b7b59ff929f2d1f2a570f88600d51",
+   "event_time_ms": 1761800400000,
+   "close": 108503.7,
+   "signal": {
+    "p_touch": 0.6400726437568665,
+    "p_up": 0.41193887591362,
+    "conf": 0.08806112408638,
+    "b_pct": 0.012954667862905,
+    "thr_touch": 0.6299281120300293,
+    "thr_long": 0.0826061725616454,
+    "thr_short": 0.0776946559548378
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 107176.53548876486,
+    "sl_ref": 109989.69449974436,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1096141591668129,
+     "total": 0.5975034933770076,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": 0.5,
+       "contrib": -0.38982040286064146
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.10970000177621841,
+       "contrib": -0.21349409818649293
+      },
+      {
+       "feature": "w24_rv",
+       "value": 1.335142731666565,
+       "contrib": 0.18114097714424132
+      },
+      {
+       "feature": "w4_rng",
+       "value": 2.216399669647217,
+       "contrib": 0.17650457322597504
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.4338837265968323,
+       "contrib": 0.1739604502916336
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.02098802328109741,
+     "total": -0.7667979901307261,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 2.1909122467041016,
+       "contrib": -0.19331802427768707
+      },
+      {
+       "feature": "x3d_up",
+       "value": 15.300347328186035,
+       "contrib": -0.17716778814792633
+      },
+      {
+       "feature": "d_ret_6",
+       "value": -2.0072762966156006,
+       "contrib": -0.12907455480308272
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": 0.8098395466804504,
+       "contrib": -0.08692786172032356
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.04771185293793678,
+       "contrib": -0.0815664879977703
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "f52908ff396380ceb0197d42d81a45af14ed2d483ea613412a9ce10f0bd2824f",
+   "event_time_ms": 1763114400000,
+   "close": 96808.2,
+   "signal": {
+    "p_touch": 0.828449547290802,
+    "p_up": 0.3829286694526672,
+    "conf": 0.1170713305473327,
+    "b_pct": 0.014830030479449,
+    "thr_touch": 0.6595226526260376,
+    "thr_long": 0.0789298117160797,
+    "thr_short": 0.0913269966840744
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 95453.87747837363,
+    "sl_ref": 98327.44981009848,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1096141591668129,
+     "total": 1.6340794553863816,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.7071067690849304,
+       "contrib": 0.49859035611152647
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -2.3350040912628174,
+       "contrib": 0.2285354256629944
+      },
+      {
+       "feature": "w24_rv",
+       "value": 1.2903461456298828,
+       "contrib": 0.2093247026205063
+      },
+      {
+       "feature": "dow_sin",
+       "value": -0.4338837265968323,
+       "contrib": 0.12883136421442032
+      },
+      {
+       "feature": "w24_rng",
+       "value": 5.155544281005859,
+       "contrib": 0.10155292302370071
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.02098802328109741,
+     "total": -0.8259547131608997,
+     "top": [
+      {
+       "feature": "p_acct_ls",
+       "value": 1.153285264968872,
+       "contrib": -0.18338093310594558
+      },
+      {
+       "feature": "x3d_up",
+       "value": 16.333486557006836,
+       "contrib": -0.17322904095053673
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.7833592891693115,
+       "contrib": -0.15174214839935302
+      },
+      {
+       "feature": "d_ret_24",
+       "value": -2.3350040912628174,
+       "contrib": 0.09836707260110415
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": 1.2720401287078857,
+       "contrib": -0.09160750286246185
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "ef2299a92dcbb777b68a78e2c1dc5deddbad3e50019b3e4a4e71ea45d8516379",
+   "event_time_ms": 1764579600000,
+   "close": 86811.0,
+   "signal": {
+    "p_touch": 0.6367126703262329,
+    "p_up": 0.3898245096206665,
+    "conf": 0.1101754903793335,
+    "b_pct": 0.0163862324660549,
+    "thr_touch": 0.6270883679389954,
+    "thr_long": 0.0794160962104797,
+    "thr_short": 0.1053409278392791
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 85278.98683324577,
+    "sl_ref": 88120.0901355031,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1096141591668129,
+     "total": 0.581436730751011,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.34687198996543883
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.22106313109397888
+      },
+      {
+       "feature": "w24_rv",
+       "value": 1.4683418273925781,
+       "contrib": 0.17456179857254028
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -1.711701512336731,
+       "contrib": 0.1497175484895706
+      },
+      {
+       "feature": "dow_cos",
+       "value": 1.0,
+       "contrib": 0.14640531539916993
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.02098802328109741,
+     "total": -1.0783027230925653,
+     "top": [
+      {
+       "feature": "d_pivot_hhll",
+       "value": -8.90287971496582,
+       "contrib": -0.3113191340118647
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.1690688580274582,
+       "contrib": -0.20497147738933563
+      },
+      {
+       "feature": "d_ret_12",
+       "value": -2.497309446334839,
+       "contrib": -0.15794380977749825
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.4580198526382446,
+       "contrib": -0.13432585597038268
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": 1.0258992910385132,
+       "contrib": -0.08995606291427975
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "8f1e1e453767b05d78288978dc42119be081bfee02dd4bde643be5dd1a68b119",
+   "event_time_ms": 1766995200000,
+   "close": 89583.0,
+   "signal": {
+    "p_touch": 0.7150624394416809,
+    "p_up": 0.603263258934021,
+    "conf": 0.103263258934021,
+    "b_pct": 0.0100724077146135,
+    "thr_touch": 0.629514217376709,
+    "thr_long": 0.0777239322662353,
+    "thr_short": 0.1039051085710525
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 90444.31497323979,
+    "sl_ref": 88640.56009464292,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.1096141591668129,
+     "total": 0.956754641930456,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.258819043636322,
+       "contrib": 0.2664094686508179
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.22422291934490204
+      },
+      {
+       "feature": "dow_cos",
+       "value": 1.0,
+       "contrib": 0.1510653555393219
+      },
+      {
+       "feature": "barrier_pct",
+       "value": 0.010072407312691212,
+       "contrib": 0.10696479976177216
+      },
+      {
+       "feature": "log_sigma",
+       "value": -5.637676239013672,
+       "contrib": 0.08993429839611053
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.02098802328109741,
+     "total": 0.9884413532203326,
+     "top": [
+      {
+       "feature": "d_taker_24",
+       "value": 0.034649595618247986,
+       "contrib": 0.3373263359069824
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -2.8042502403259277,
+       "contrib": 0.30407960116863253
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.21359769999980927,
+       "contrib": 0.1922438494861126
+      },
+      {
+       "feature": "d_ret_12",
+       "value": 1.91770601272583,
+       "contrib": 0.1105141893029213
+      },
+      {
+       "feature": "p_top_acct_ls_z7d",
+       "value": -2.7587337493896484,
+       "contrib": 0.10882641430944204
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "5b15f692c2c5ec275b7b09c5337c42ea3191ae58174f498d722a0521bfcbfda3",
+   "event_time_ms": 1767373200000,
+   "close": 90334.0,
+   "signal": {
+    "p_touch": 0.632904589176178,
+    "p_up": 0.561272382736206,
+    "conf": 0.061272382736206,
+    "b_pct": 0.01,
+    "thr_touch": 0.6269978880882263,
+    "thr_long": 0.052674052119255,
+    "thr_short": 0.1057845145463942
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 91456.3054438532,
+    "sl_ref": 89645.3492616023,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11876363456249237,
+     "total": 0.419152474375005,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.20053407847881316
+      },
+      {
+       "feature": "rvol",
+       "value": 2.4905784130096436,
+       "contrib": 0.1482225775718689
+      },
+      {
+       "feature": "hour_sin",
+       "value": -0.8660253882408142,
+       "contrib": -0.1158142164349556
+      },
+      {
+       "feature": "w4_rng",
+       "value": 3.1908726692199707,
+       "contrib": 0.10201010406017304
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.3202347755432129,
+       "contrib": 0.08312515392899514
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.012080669403076172,
+     "total": 0.637382890957815,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -2.7318155765533447,
+       "contrib": 0.24908705726265906
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.06279861927032471,
+       "contrib": 0.1535115085542202
+      },
+      {
+       "feature": "d_ret_1",
+       "value": 3.4882898330688477,
+       "contrib": 0.08421419611549937
+      },
+      {
+       "feature": "p_top_acct_ls_z7d",
+       "value": -2.8082430362701416,
+       "contrib": 0.08079461343586444
+      },
+      {
+       "feature": "d_ret_12",
+       "value": 1.8302572965621948,
+       "contrib": 0.07780390791594982
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "a9614389d6d72dfdc9e2ff111f79fc2b8b3b045234900c6b9598e8b91031759b",
+   "event_time_ms": 1768298400000,
+   "close": 92239.6,
+   "signal": {
+    "p_touch": 0.7944394946098328,
+    "p_up": 0.5421414971351624,
+    "conf": 0.0421414971351623,
+    "b_pct": 0.01,
+    "thr_touch": 0.660793662071228,
+    "thr_long": 0.0349728822708129,
+    "thr_short": 0.1100003957748413
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 93120.05172396815,
+    "sl_ref": 91276.15115809003,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11876363456249237,
+     "total": 1.0407187105600317,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.7071067690849304,
+       "contrib": 0.3788182258605957
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.23802838623523712
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.1549445390701294,
+       "contrib": 0.09660941660404206
+      },
+      {
+       "feature": "rvol",
+       "value": 1.5861445665359497,
+       "contrib": 0.08346433192491531
+      },
+      {
+       "feature": "w24_rng",
+       "value": 3.127394199371338,
+       "contrib": 0.05745568573474884
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.012080669403076172,
+     "total": 0.27591635980952556,
+     "top": [
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.12847088277339935,
+       "contrib": 0.19391733966767788
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.3617630004882812,
+       "contrib": 0.1754327744245529
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.03292947635054588,
+       "contrib": 0.13365895971655845
+      },
+      {
+       "feature": "p_prem_z7d",
+       "value": 1.4226146936416626,
+       "contrib": -0.12459229240193963
+      },
+      {
+       "feature": "d_ret_24",
+       "value": 1.100734829902649,
+       "contrib": -0.07281139940023422
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "445d7c0dda27c73fa9018acffe3f5d9ccd86961db3141736fa451e725a37c406",
+   "event_time_ms": 1768413600000,
+   "close": 96895.2,
+   "signal": {
+    "p_touch": 0.7154238820075989,
+    "p_up": 0.5673332214355469,
+    "conf": 0.0673332214355468,
+    "b_pct": 0.011442001894659,
+    "thr_touch": 0.6737426519393921,
+    "thr_long": 0.0375427603721618,
+    "thr_short": 0.1126770377159118
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 97954.08532816335,
+    "sl_ref": 95737.95731974996,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11876363456249237,
+     "total": 0.7094521086459282,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.258819043636322,
+       "contrib": 0.1943812072277069
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.9749279022216797,
+       "contrib": 0.16905295252799987
+      },
+      {
+       "feature": "w24_rv",
+       "value": 1.4085772037506104,
+       "contrib": 0.12725406289100646
+      },
+      {
+       "feature": "w4_rng",
+       "value": 2.53058123588562,
+       "contrib": 0.11570117175579071
+      },
+      {
+       "feature": "w24_rng",
+       "value": 4.208940029144287,
+       "contrib": 0.1129629597067833
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.012080669403076172,
+     "total": 0.44142370330155245,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -2.7812657356262207,
+       "contrib": 0.24941781312227249
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.19974221289157867,
+       "contrib": 0.12103124931454659
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": 0.4692689776420593,
+       "contrib": -0.09370602928102016
+      },
+      {
+       "feature": "x3d_dn",
+       "value": 18.066938400268555,
+       "contrib": -0.08346292804926633
+      },
+      {
+       "feature": "p_top_acct_ls_z7d",
+       "value": -2.7644364833831787,
+       "contrib": 0.07343644620850683
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "e0b5756ea49e83cfdd75d8c65e7bf888320d8796fac595bc41d71648f6da201c",
+   "event_time_ms": 1768896000000,
+   "close": 91136.1,
+   "signal": {
+    "p_touch": 0.8496192693710327,
+    "p_up": 0.3635427355766296,
+    "conf": 0.1364572644233703,
+    "b_pct": 0.01,
+    "thr_touch": 0.7024942636489868,
+    "thr_long": 0.0375761151313781,
+    "thr_short": 0.1134622216224667
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 90144.13636784513,
+    "sl_ref": 91965.16871803021,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11876363456249237,
+     "total": 1.3332647465846097,
+     "top": [
+      {
+       "feature": "trend_5d_z",
+       "value": -1.5667378902435303,
+       "contrib": 0.32996047139167783
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.258819043636322,
+       "contrib": 0.23430885672569274
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.1933409869670868
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -1.0805423259735107,
+       "contrib": 0.11058191806077958
+      },
+      {
+       "feature": "w24_rng",
+       "value": 3.006226062774658,
+       "contrib": 0.07562797665596008
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.012080669403076172,
+     "total": -0.8549351561818184,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 2.235917091369629,
+       "contrib": -0.15430226176977158
+      },
+      {
+       "feature": "d_ret_6",
+       "value": -2.0323891639709473,
+       "contrib": -0.13738460353342816
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.10440835356712341,
+       "contrib": -0.1155104584991932
+      },
+      {
+       "feature": "d_ret_12",
+       "value": -1.7828989028930664,
+       "contrib": -0.09456110161263495
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": 0.8511897921562195,
+       "contrib": -0.0832158550620079
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "0842c37b839a10871009947ae40e8b5f06b119af4387a5009307d7029efaabb4",
+   "event_time_ms": 1768899600000,
+   "close": 91078.9,
+   "signal": {
+    "p_touch": 0.8469246625900269,
+    "p_up": 0.3625527024269104,
+    "conf": 0.1374472975730896,
+    "b_pct": 0.01,
+    "thr_touch": 0.7062292098999023,
+    "thr_long": 0.0377095341682434,
+    "thr_short": 0.1164749860763549
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 90085.22840273706,
+    "sl_ref": 91905.0707330887,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11876363456249237,
+     "total": 1.3165202215146563,
+     "top": [
+      {
+       "feature": "trend_5d_z",
+       "value": -1.5913556814193726,
+       "contrib": 0.3304695785045624
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.268679141998291
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.19339898526668547
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -1.3930689096450806,
+       "contrib": 0.13238736391067504
+      },
+      {
+       "feature": "rvol",
+       "value": 2.048450231552124,
+       "contrib": 0.09720233827829361
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.012080669403076172,
+     "total": -0.8763400742191152,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 2.2093918323516846,
+       "contrib": -0.1521363414824009
+      },
+      {
+       "feature": "d_ret_6",
+       "value": -1.8981962203979492,
+       "contrib": -0.14479367198655382
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.10048585385084152,
+       "contrib": -0.11671838089823723
+      },
+      {
+       "feature": "d_ret_12",
+       "value": -1.884765863418579,
+       "contrib": -0.09501672477927059
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": 0.8540830016136169,
+       "contrib": -0.08196928612887859
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "736c334078b14480f39b7787b6eb2a1269b799959d202289834e310a5c2b9646",
+   "event_time_ms": 1773140400000,
+   "close": 70737.6,
+   "signal": {
+    "p_touch": 0.7521165013313293,
+    "p_up": 0.5555325746536255,
+    "conf": 0.0555325746536254,
+    "b_pct": 0.016562589553977,
+    "thr_touch": 0.6254991292953491,
+    "thr_long": 0.0541760385036468,
+    "thr_short": 0.102721020579338
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 71859.4204180854,
+    "sl_ref": 69518.05737111854,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.11876363456249237,
+     "total": 0.8543669559992852,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.8660253882408142,
+       "contrib": 0.5069790959358216
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.2194934993982315
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.12300000339746475,
+       "contrib": -0.10911854654550553
+      },
+      {
+       "feature": "w24_rng",
+       "value": 3.461660385131836,
+       "contrib": 0.08923668935894966
+      },
+      {
+       "feature": "w24_rv",
+       "value": 1.1158283948898315,
+       "contrib": 0.06342776715755463
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.012080669403076172,
+     "total": 0.3698513041672413,
+     "top": [
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.1015944629907608,
+       "contrib": 0.16440445072948934
+      },
+      {
+       "feature": "p_prem_z7d",
+       "value": 1.4590692520141602,
+       "contrib": -0.13588173780590296
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.026560388505458832,
+       "contrib": 0.1045242982916534
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -0.7200016379356384,
+       "contrib": 0.096522481366992
+      },
+      {
+       "feature": "d_ret_24",
+       "value": 1.5963678359985352,
+       "contrib": -0.06527902223169804
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "58d7b96edd1ff89de2426135fcc0cd80a8c56e687a4cce9147e828b5db991216",
+   "event_time_ms": 1775473200000,
+   "close": 69739.2,
+   "signal": {
+    "p_touch": 0.7278865575790405,
+    "p_up": 0.619041383266449,
+    "conf": 0.1190413832664489,
+    "b_pct": 0.0104935801157447,
+    "thr_touch": 0.64040207862854,
+    "thr_long": 0.0888709425926207,
+    "thr_short": 0.0915611028671264
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 70437.90003774608,
+    "sl_ref": 68975.01315892521,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 0.9775829729100223,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.8660253882408142,
+       "contrib": 0.4080327570438385
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.27633987069129945
+      },
+      {
+       "feature": "dow_cos",
+       "value": 1.0,
+       "contrib": 0.1973153680562973
+      },
+      {
+       "feature": "w24_rng",
+       "value": 5.017024040222168,
+       "contrib": 0.13036896139383317
+      },
+      {
+       "feature": "log_sigma",
+       "value": -5.596712589263916,
+       "contrib": 0.09837134629487991
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": 0.7643465878976713,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -2.8190600872039795,
+       "contrib": 0.2667934037744999
+      },
+      {
+       "feature": "d_taker_24",
+       "value": 0.03170479089021683,
+       "contrib": 0.16457969814073295
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": -0.11603506654500961,
+       "contrib": 0.1122031144797802
+      },
+      {
+       "feature": "p_top_acct_ls_z7d",
+       "value": -2.89840030670166,
+       "contrib": 0.08532264637760818
+      },
+      {
+       "feature": "p_top_minus_crowd",
+       "value": 3.0335960388183594,
+       "contrib": 0.07674962002784014
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "37bd9506d7045b971674f3b6e6b367589da1cabf21cb5326f0ce5350ad57217a",
+   "event_time_ms": 1777640400000,
+   "close": 77847.2,
+   "signal": {
+    "p_touch": 0.6520398259162903,
+    "p_up": 0.6556985378265381,
+    "conf": 0.155698537826538,
+    "b_pct": 0.01,
+    "thr_touch": 0.6490300297737122,
+    "thr_long": 0.1190206497907638,
+    "thr_short": 0.0741654396057128
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 78944.71301916489,
+    "sl_ref": 77381.50296596797,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 0.6237773540051422,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -1.0,
+       "contrib": 0.49408879280090334
+      },
+      {
+       "feature": "rvol",
+       "value": 2.9081454277038574,
+       "contrib": 0.17325247526168824
+      },
+      {
+       "feature": "abs_trend_5d_z",
+       "value": 0.018700318410992622,
+       "contrib": -0.1540455237030983
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": -0.18281757831573486,
+       "contrib": 0.14473060369491578
+      },
+      {
+       "feature": "rel_l2_l3_time",
+       "value": 2.5649492740631104,
+       "contrib": 0.1302260711789131
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": 1.356244061392863,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.7744035720825195,
+       "contrib": 0.22469540312886238
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": -0.25043123960494995,
+       "contrib": 0.1650184415280819
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": -0.15062865614891052,
+       "contrib": 0.16052328534424304
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": -0.36679139733314514,
+       "contrib": 0.1582059171050787
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.36754876375198364,
+       "contrib": 0.11797995045781136
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "e5bcefe810f0e626126275ceeb6a7aa73452b322f024265850f4192851350209",
+   "event_time_ms": 1777982400000,
+   "close": 80973.0,
+   "signal": {
+    "p_touch": 0.7474340796470642,
+    "p_up": 0.6756144165992737,
+    "conf": 0.1756144165992736,
+    "b_pct": 0.0103314107778785,
+    "thr_touch": 0.629508376121521,
+    "thr_long": 0.1374773204326629,
+    "thr_short": 0.05756177008152
+   },
+   "decision": {
+    "good": true,
+    "side": "LONG",
+    "tp_ref": 81771.75094463685,
+    "sl_ref": 80099.45254711981,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 1.0768761294486466,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.9659258127212524,
+       "contrib": 0.620733118057251
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.3161053121089935
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.4625999927520752,
+       "contrib": -0.10828694999217987
+      },
+      {
+       "feature": "w24_rng",
+       "value": 3.428027391433716,
+       "contrib": 0.10667254477739334
+      },
+      {
+       "feature": "abs_trend_5d_z",
+       "value": 1.5732142925262451,
+       "contrib": 0.10478426963090896
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": 1.3107663483398941,
+     "top": [
+      {
+       "feature": "d_taker_24",
+       "value": 0.03395920619368553,
+       "contrib": 0.2528699228540063
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -1.3801116943359375,
+       "contrib": 0.24750889465212822
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": -0.6936858892440796,
+       "contrib": 0.17920659705996514
+      },
+      {
+       "feature": "p_top_acct_ls",
+       "value": -0.6633009910583496,
+       "contrib": 0.1722879119217396
+      },
+      {
+       "feature": "p_oi_24h",
+       "value": 0.11603407561779022,
+       "contrib": 0.1466003730893135
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "6e3c4597825f570ef91e7e721384b97d147bef1615b12153de8b631a0c7ad7d7",
+   "event_time_ms": 1779120000000,
+   "close": 76393.5,
+   "signal": {
+    "p_touch": 0.7400485277175903,
+    "p_up": 0.4227648377418518,
+    "conf": 0.0772351622581482,
+    "b_pct": 0.01,
+    "thr_touch": 0.6404663324356079,
+    "thr_long": 0.1477656960487365,
+    "thr_short": 0.0465212225914
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 75548.72271373152,
+    "sl_ref": 77074.90814985869,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 1.038716815233056,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.7071067690849304,
+       "contrib": 0.23850066661834718
+      },
+      {
+       "feature": "dow_cos",
+       "value": 1.0,
+       "contrib": 0.20111619234085082
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.1680124431848526
+      },
+      {
+       "feature": "trend_5d_z",
+       "value": -0.8206514120101929,
+       "contrib": 0.1413688153028488
+      },
+      {
+       "feature": "hour_sin",
+       "value": -0.7071067690849304,
+       "contrib": -0.13383826613426208
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": -0.4104210002111358,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.7644990682601929,
+       "contrib": -0.1330047629773617
+      },
+      {
+       "feature": "p_prem_z7d",
+       "value": 1.8027905225753784,
+       "contrib": -0.1111132581718266
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.04225611686706543,
+       "contrib": -0.09527065753936767
+      },
+      {
+       "feature": "d_ret_24",
+       "value": -1.2392213344573975,
+       "contrib": 0.07555666975677014
+      },
+      {
+       "feature": "x7d_dn",
+       "value": 1.4458454847335815,
+       "contrib": 0.052684467961080374
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "3c8100da6e6a33cef8e8dcde3ae3336e59082908689a0ad8c5a4ec1494233837",
+   "event_time_ms": 1779991200000,
+   "close": 73518.2,
+   "signal": {
+    "p_touch": 0.6633180379867554,
+    "p_up": 0.4386531710624695,
+    "conf": 0.0613468289375305,
+    "b_pct": 0.010188796737621,
+    "thr_touch": 0.6191220283508301,
+    "thr_long": 0.149637171626091,
+    "thr_short": 0.05106742978096
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 72810.02397681122,
+    "sl_ref": 74308.93730170056,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 0.673686367413029,
+     "top": [
+      {
+       "feature": "w24_rng",
+       "value": 3.76189923286438,
+       "contrib": 0.2167976677417755
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.258819043636322,
+       "contrib": 0.20283780694007875
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.4338837265968323,
+       "contrib": 0.18781428635120392
+      },
+      {
+       "feature": "hour_sin",
+       "value": -0.9659258127212524,
+       "contrib": -0.14934711158275604
+      },
+      {
+       "feature": "l2_jump",
+       "value": 0.241700679063797,
+       "contrib": -0.12666720747947693
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": -0.3973592295078562,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.926571011543274,
+       "contrib": -0.22475223541259765
+      },
+      {
+       "feature": "x3d_up",
+       "value": 16.701574325561523,
+       "contrib": -0.10923905521631241
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.033959198743104935,
+       "contrib": -0.07547231614589692
+      },
+      {
+       "feature": "x1d_dn",
+       "value": 3.657212495803833,
+       "contrib": 0.072978038713336
+      },
+      {
+       "feature": "x1d_up",
+       "value": 6.9830451011657715,
+       "contrib": -0.06452125627547503
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "00c70ca76ddb2ba777dd96cf9cf6635c8f09fd10c89a56777b6ca23ddafc45b4",
+   "event_time_ms": 1782212400000,
+   "close": 62290.4,
+   "signal": {
+    "p_touch": 0.777766227722168,
+    "p_up": 0.4161018133163452,
+    "conf": 0.0838981866836547,
+    "b_pct": 0.0118450306626716,
+    "thr_touch": 0.6053878664970398,
+    "thr_long": 0.1473415046930313,
+    "thr_short": 0.0725737541913984
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 61593.38889780726,
+    "sl_ref": 63069.96104433322,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 1.2429528802618734,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.8660253882408142,
+       "contrib": 0.49665154218673707
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.2655492782592773
+      },
+      {
+       "feature": "w24_rng",
+       "value": 4.938577651977539,
+       "contrib": 0.17838306427001954
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -1.4032776355743408,
+       "contrib": 0.17217843532562255
+      },
+      {
+       "feature": "w24_jump",
+       "value": 0.11019887030124664,
+       "contrib": 0.12128836810588836
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": -0.6805277060098889,
+     "top": [
+      {
+       "feature": "d_ret_6",
+       "value": -2.0204484462738037,
+       "contrib": -0.16041388136800377
+      },
+      {
+       "feature": "d_ret_12",
+       "value": -1.8107763528823853,
+       "contrib": -0.1590796299278736
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.608864188194275,
+       "contrib": -0.137542462348938
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": 0.6838825345039368,
+       "contrib": -0.08549061138182878
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.04140317812561989,
+       "contrib": -0.08093054741621017
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "3cd970d488b601423b802b463111fa82f4abf4b995b16ce91e47527f468b0ded",
+   "event_time_ms": 1782320400000,
+   "close": 59808.2,
+   "signal": {
+    "p_touch": 0.7459359765052795,
+    "p_up": 0.3396979570388794,
+    "conf": 0.1603020429611206,
+    "b_pct": 0.0134152216871768,
+    "thr_touch": 0.6254904866218567,
+    "thr_long": 0.1433569461107254,
+    "thr_short": 0.0772118732333183
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 59050.91197912469,
+    "sl_ref": 60656.7200704227,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.14749428629875183,
+     "total": 1.0762553136155473,
+     "top": [
+      {
+       "feature": "rvol",
+       "value": 2.497490882873535,
+       "contrib": 0.18508524000644683
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.18354454934597014
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.9749279022216797,
+       "contrib": 0.18083669245243073
+      },
+      {
+       "feature": "funding_abs",
+       "value": 0.0027000000700354576,
+       "contrib": -0.17420843839645386
+      },
+      {
+       "feature": "w24_rng",
+       "value": 4.809584617614746,
+       "contrib": 0.17016189098358153
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.014144760370254517,
+     "total": -1.051799778433269,
+     "top": [
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.2271527796983719,
+       "contrib": -0.1980091616511345
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 3.2822518348693848,
+       "contrib": -0.18186726719141005
+      },
+      {
+       "feature": "d_ret_6",
+       "value": -3.6746408939361572,
+       "contrib": -0.1635108626447618
+      },
+      {
+       "feature": "p_top_minus_crowd",
+       "value": -5.918697834014893,
+       "contrib": -0.16032813787460326
+      },
+      {
+       "feature": "d_ret_12",
+       "value": -2.8938841819763184,
+       "contrib": -0.14072783021256327
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "3a9257b0a10483a0addacbfffccdca5cd03c39dbebaa29094995720fb7abe8cc",
+   "event_time_ms": 1785758400000,
+   "close": 62534.1,
+   "signal": {
+    "p_touch": 0.7687570452690125,
+    "p_up": 0.4265675544738769,
+    "conf": 0.073432445526123,
+    "b_pct": 0.01,
+    "thr_touch": 0.6387907862663269,
+    "thr_long": 0.0764442771673201,
+    "thr_short": 0.0718979328870773
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 61942.838986582574,
+    "sl_ref": 63194.16733917311,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.13325448334217072,
+     "total": 1.1741211699845735,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.9659258127212524,
+       "contrib": 0.5322846055030823
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.0,
+       "contrib": 0.254156219959259
+      },
+      {
+       "feature": "w24_jump",
+       "value": 0.11157095432281494,
+       "contrib": 0.14387816190719604
+      },
+      {
+       "feature": "trend_5d_z",
+       "value": -0.9734309315681458,
+       "contrib": 0.10792558044195175
+      },
+      {
+       "feature": "barrier_ratio",
+       "value": 1.2303203344345093,
+       "contrib": -0.1002181351184845
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.0193528413772583,
+     "total": -0.5208877455024777,
+     "top": [
+      {
+       "feature": "d_ret_12",
+       "value": -1.6188350915908813,
+       "contrib": -0.15857669673860073
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.1760362386703491,
+       "contrib": -0.11912580654025078
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.05576648563146591,
+       "contrib": -0.11700930818915367
+      },
+      {
+       "feature": "x7d_dn",
+       "value": 1.7030813694000244,
+       "contrib": 0.08956014327704906
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": 0.7696505784988403,
+       "contrib": -0.08006315105594694
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "68cb0cbada481ba40ecbb87942f64d5fe859ccf9d8621b2ede9c913899788000",
+   "event_time_ms": 1786698000000,
+   "close": 62904.9,
+   "signal": {
+    "p_touch": 0.5444721579551697,
+    "p_up": 0.4150972068309784,
+    "conf": 0.0849027931690216,
+    "b_pct": 0.01,
+    "thr_touch": 0.5219486951828003,
+    "thr_long": 0.056498098373413,
+    "thr_short": 0.0678834915161132
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 62205.42508436048,
+    "sl_ref": 63462.05802799852,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.13325448334217072,
+     "total": 0.17175541968172192,
+     "top": [
+      {
+       "feature": "barrier_ratio",
+       "value": 1.5401204824447632,
+       "contrib": -0.39087657928466796
+      },
+      {
+       "feature": "log_sigma",
+       "value": -6.076751708984375,
+       "contrib": -0.38720059394836426
+      },
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.25463449358940127
+      },
+      {
+       "feature": "trend_5d_z",
+       "value": -1.1757056713104248,
+       "contrib": 0.13918597102165223
+      },
+      {
+       "feature": "dow_sin",
+       "value": -0.4338837265968323,
+       "contrib": 0.12280391305685043
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.0193528413772583,
+     "total": -0.5150880520573993,
+     "top": [
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.666488766670227,
+       "contrib": -0.14643346294760703
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.09950357675552368,
+       "contrib": -0.10898003131151199
+      },
+      {
+       "feature": "x7d_dn",
+       "value": 1.7075669765472412,
+       "contrib": 0.10088368989527226
+      },
+      {
+       "feature": "d_ret_24",
+       "value": -1.1779853105545044,
+       "contrib": 0.08761749155819416
+      },
+      {
+       "feature": "p_acct_ls",
+       "value": 0.7156022787094116,
+       "contrib": -0.08493310468038544
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "a5cd34d55b55fcc340500c82ef1486f1fc37a4722fc5f5e9bb50083a014d5864",
+   "event_time_ms": 1789480800000,
+   "close": 76588.4,
+   "signal": {
+    "p_touch": 0.7477875351905823,
+    "p_up": 0.4335470199584961,
+    "conf": 0.0664529800415039,
+    "b_pct": 0.01,
+    "thr_touch": 0.6549791097640991,
+    "thr_long": 0.0711410194635391,
+    "thr_short": 0.064697690308094
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 75864.35438782809,
+    "sl_ref": 77396.9160067269,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.13325448334217072,
+     "total": 1.065795410690771,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.9659258127212524,
+       "contrib": 0.4990045607089996
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.26598546504974363
+      },
+      {
+       "feature": "rvol",
+       "value": 3.3388044834136963,
+       "contrib": 0.17873324751853942
+      },
+      {
+       "feature": "w24_jump",
+       "value": 0.08442866057157516,
+       "contrib": 0.11719353049993515
+      },
+      {
+       "feature": "trend_1d_z",
+       "value": -1.2854019403457642,
+       "contrib": 0.09751181751489639
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.0193528413772583,
+     "total": -0.3310281476473392,
+     "top": [
+      {
+       "feature": "p_prem_z7d",
+       "value": 2.2870357036590576,
+       "contrib": -0.19046249110251665
+      },
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.10249380767345428,
+       "contrib": -0.15637865886092187
+      },
+      {
+       "feature": "p_top_pos_ls_z7d",
+       "value": 3.3686225414276123,
+       "contrib": 0.1460654430091381
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": 1.4149665832519531,
+       "contrib": -0.13112181946635246
+      },
+      {
+       "feature": "d_ret_24",
+       "value": -1.2854019403457642,
+       "contrib": 0.09106162823736667
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  },
+  {
+   "signal_id": "70afa03462cbf4d8f95a5d15bedc4d6b8aa5dfe61eea477be8acd82780028e33",
+   "event_time_ms": 1790067600000,
+   "close": 86179.1,
+   "signal": {
+    "p_touch": 0.7232674360275269,
+    "p_up": 0.4288728833198547,
+    "conf": 0.0711271166801452,
+    "b_pct": 0.0125835779559932,
+    "thr_touch": 0.6822772026062012,
+    "thr_long": 0.0722805798053741,
+    "thr_short": 0.0631688103079795
+   },
+   "decision": {
+    "good": true,
+    "side": "SHORT",
+    "tp_ref": 84732.0311454607,
+    "sl_ref": 86891.55594961123,
+    "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"
+   },
+   "explain": {
+    "touch": {
+     "bias": -0.13325448334217072,
+     "total": 0.9400165952290989,
+     "top": [
+      {
+       "feature": "hour_cos",
+       "value": -0.5,
+       "contrib": 0.33973056077957153
+      },
+      {
+       "feature": "dow_sin",
+       "value": 0.7818315029144287,
+       "contrib": 0.24643889367580413
+      },
+      {
+       "feature": "abs_trend_5d_z",
+       "value": 2.432873249053955,
+       "contrib": 0.2178390085697174
+      },
+      {
+       "feature": "hour_sin",
+       "value": 0.8660253882408142,
+       "contrib": 0.08490436226129532
+      },
+      {
+       "feature": "sigma_ratio",
+       "value": 0.10055103898048401,
+       "contrib": -0.07388523072004319
+      }
+     ]
+    },
+    "direction": {
+     "bias": -0.0193528413772583,
+     "total": -0.43353706786001567,
+     "top": [
+      {
+       "feature": "p_acct_ls_d4",
+       "value": 0.08612579852342606,
+       "contrib": -0.14761733897030355
+      },
+      {
+       "feature": "p_top_pos_ls",
+       "value": 0.8095207810401917,
+       "contrib": -0.13369105830788613
+      },
+      {
+       "feature": "p_acct_ls_z7d",
+       "value": -0.7955260872840881,
+       "contrib": 0.12773074805736542
+      },
+      {
+       "feature": "x1d_dn",
+       "value": 6.6671528816223145,
+       "contrib": -0.11926499530673026
+      },
+      {
+       "feature": "d_ret_24",
+       "value": 1.3297322988510132,
+       "contrib": -0.11115742400288582
+      }
+     ]
+    },
+    "note": "XGBoost part only; the LSTM (50% of direction) cannot be decomposed"
+   }
+  }
+ ],
+ "state": {
+  "equity": 0.9705293314886138,
+  "last_entry_hour_ms": 1790064000000
+ },
+ "meta": {
+  "seed": 0,
+  "source": "test_walkforward/trades.csv + walkforward_signals.csv",
+  "risk_per_trade": 0.01
+ }
+}

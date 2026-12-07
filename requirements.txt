@@ -4,21 +4,22 @@ psycopg[binary]==3.2.6
 httpx==0.28.1
 websockets==15.0.1
 
-# Train model + notebook (chạy trên máy, không dùng trong Docker)
+# Model training + notebook (runs on the host machine, not used in Docker)
 numpy==2.2.6
 pandas==2.3.3
 matplotlib==3.10.8
 scikit-learn==1.7.2
 joblib==1.5.2
-xgboost==3.2.0        # cùng phiên bản với môi trường train (load models_final.joblib)
+xgboost==3.2.0        # same version as the training environment (loads models_final.joblib)
 numba==0.68.0
 jupyterlab==4.5.6
 ipykernel==7.2.0
-torch                 # train TabM / LSTM (bản CUDA cài riêng theo pytorch.org)
-onnx==1.17.0          # torch.onnx.export: xuất LSTM vào bundle
-onnxruntime==1.20.1   # kiểm tra ONNX = torch khi xuất bundle
+torch                 # trains TabM / LSTM (install the CUDA build separately per pytorch.org)
+onnx==1.17.0          # torch.onnx.export: exports the LSTM into the bundle
+onnxruntime==1.20.1   # verifies ONNX matches torch when exporting the bundle
 
-# Trợ lý LLM + web (cùng phiên bản với requirements-docker.txt) - cần để chạy test_assistant_* trên máy
-anthropic==2.14.0
+# LLM assistant + web (same versions as requirements-docker.txt) - needed to run test_assistant_* on the host machine
+openai==3.62.2
 fastapi==0.165.0
 uvicorn==0.54.0
+openpyxl                 # assistant_eval: Excel sheet for hand grading

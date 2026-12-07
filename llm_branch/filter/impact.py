@@ -149,7 +149,7 @@ def group_impact(items: pd.DataFrame, logc: pd.Series, start: str, end: str, n_b
             if not np.isfinite(e_post) or len(bp) < MIN_BASE:
                 continue
             post.append(e_post); pre.append(e_pre); bpost.append(np.mean(bp)); bpre.append(np.mean(bq))
-            day.append(t.floor("D").value if unit == "D" else t.to_period("W").start_time.value)
+            day.append(t.floor("D").value if unit == "D" else t.tz_localize(None).to_period("W").start_time.value)
         n, used = len(times), len(post)
         r = {"category": cat, "horizon_h": horizon_h, "n": n, "dropped": 0 if skip else n - used,
              "impact": np.nan, "ci_lo": np.nan, "ci_hi": np.nan, "pre_ratio": np.nan, "reactive": False,

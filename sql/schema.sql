@@ -8,8 +8,8 @@ CREATE TABLE IF NOT EXISTS raw_events (
     envelope jsonb NOT NULL,
     stored_at timestamptz NOT NULL DEFAULT now()
 );
--- Nâng cấp schema đã được khởi tạo bởi phiên bản chỉ có 15m/1h.
--- Nâng cấp schema để nhận các nguồn mới (open interest, top trader ratio, funding).
+-- Upgrade a schema that was initialized by the version that only had 15m/1h.
+-- Upgrade the schema to accept the new sources (open interest, top trader ratio, funding).
 ALTER TABLE raw_events DROP CONSTRAINT IF EXISTS raw_events_kind_check;
 ALTER TABLE raw_events ADD CONSTRAINT raw_events_kind_check
     CHECK (kind IN ('candle','ratio','taker','top_ratio','top_acct_ratio','oi','premium','funding'));
@@ -89,9 +89,9 @@ ALTER TABLE signal_events ADD CONSTRAINT signal_events_timeframe_check
     CHECK (timeframe IN ('1m','5m','15m','1h'));
 CREATE INDEX IF NOT EXISTS signal_events_source_time
     ON signal_events(source,event_time_ms DESC);
--- Chiến lược H1: lệnh paper do bộ thực thi (pipeline/strategy_exec.py) quản lý.
---   PENDING: đã nhận tín hiệu, chờ nến 1m đầu tiên sau lúc ra quyết định để khớp giá vào
---   OPEN -> TP | SL | ANOMALY (thoát nhanh 5m) | TIMEOUT (hết thời gian giữ) ; CANCELLED: không khớp được
+-- H1 strategy: paper orders managed by the executor (pipeline/strategy_exec.py).
+--   PENDING: signal received, waiting for the first 1m candle after the decision time to fill the entry price
+--   OPEN -> TP | SL | ANOMALY (fast 5m exit) | TIMEOUT (holding time expired) ; CANCELLED: could not be filled
 CREATE TABLE IF NOT EXISTS strategy_trades (
     trade_id text PRIMARY KEY,
     source text NOT NULL,
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS strategy_trades (
 );
 CREATE INDEX IF NOT EXISTS strategy_trades_status ON strategy_trades(source, status);
 CREATE INDEX IF NOT EXISTS strategy_trades_exit ON strategy_trades(source, exit_close_ms);
--- Vốn paper (lãi kép, bắt đầu 1.0) và giờ tín hiệu được nhận gần nhất.
+-- Paper capital (compounded, starting at 1.0) and the most recently received signal hour.
 CREATE TABLE IF NOT EXISTS strategy_state (
     source text PRIMARY KEY,
     equity double precision NOT NULL,
@@ -151,5 +151,5 @@ DROP TRIGGER IF EXISTS feature_sets_immutable ON feature_sets;
 CREATE TRIGGER feature_sets_immutable BEFORE UPDATE OR DELETE ON feature_sets
 FOR EACH ROW EXECUTE FUNCTION immutable_feature_set();
 
--- Dọn heartbeat của các worker đã bỏ (model v2 / v3) để Grafana và cảnh báo không báo đỏ mãi.
+-- Clean up heartbeats of retired workers (model v2 / v3) so Grafana and alerts do not stay red forever.
 DELETE FROM service_heartbeats WHERE service IN ('model-signals', 'model-signals-v3');

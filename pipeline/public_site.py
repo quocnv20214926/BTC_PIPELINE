@@ -1,29 +1,29 @@
-"""Worker `public-site`: trang công khai theo dõi kết quả chiến lược H1 (lệnh paper), tính theo % tài khoản.
+"""`public-site` worker: a public page tracking the results of the H1 strategy (paper orders), expressed as % of the account.
 
-Mỗi PUBLIC_INTERVAL_S giây (mặc định 300) và ngay khi có lệnh mới / lệnh đóng:
-  1. Đọc strategy_trades, strategy_state, signal_events (CHỈ ĐỌC) -> data.json đã lọc, không có thông tin vận hành
-     (không vốn thật, không token, không trạng thái máy chủ ngoài "giờ tín hiệu gần nhất").
-  2. Ghi vào PUBLIC_DIR (mặc định artifacts/public): index.html (giao diện, pipeline/web/index.html) + data.json.
-  3. Nếu có PUBLIC_GITHUB_REPO + PUBLIC_GITHUB_TOKEN: đẩy hai file lên GitHub (Contents API). Trang tĩnh phục vụ
-     bằng GitHub Pages, Vercel hoặc Cloudflare Pages nối với repo đó. Lịch sử commit của GitHub là bằng chứng công khai,
-     có dấu thời gian, rằng tín hiệu được công bố trước khi biết kết quả.
+Every PUBLIC_INTERVAL_S seconds (default 300) and as soon as an order opens / closes:
+  1. Read strategy_trades, strategy_state, signal_events (READ ONLY) -> a filtered data.json with no operational information
+     (no real capital, no tokens, no server state other than the "latest signal hour").
+  2. Write to PUBLIC_DIR (default artifacts/public): index.html (the UI, pipeline/web/index.html) + data.json.
+  3. If PUBLIC_GITHUB_REPO + PUBLIC_GITHUB_TOKEN are set: push both files to GitHub (Contents API). The static page is served
+     by GitHub Pages, Vercel or Cloudflare Pages connected to that repo. The GitHub commit history is public, timestamped
+     evidence that signals were published before the outcome was known.
 
-Cách tính % tài khoản (giống bộ thực thi): mỗi lệnh đặt rủi ro = risk_per_trade (1%) x vốn lúc vào lệnh, lãi kép.
-  lãi / lỗ của lệnh (% tài khoản lúc đóng lệnh) = rủi ro x R sau phí / vốn trước khi đóng
-  lợi nhuận luỹ kế = (vốn / vốn ban đầu - 1) x 100 ; sụt giảm = 1 - vốn / đỉnh vốn trước đó
+How % of account is computed (same as the executor): each order risks risk_per_trade (1%) x equity at entry, compounded.
+  profit / loss of an order (% of account at close) = risk x R after fees / equity before closing
+  cumulative return = (equity / initial equity - 1) x 100 ; drawdown = 1 - equity / previous equity peak
 
-Chuỗi hash: mỗi giờ tín hiệu h_i = sha256(h_{i-1} + JSON(giờ, hướng, có tín hiệu, vào lệnh, p_touch, p_lên, b)), h_0 = ''.
-Ai cũng tính lại được từ data.json; kết hợp lịch sử commit -> không thể sửa / xoá tín hiệu cũ mà không lộ.
+Hash chain: for each signal hour h_i = sha256(h_{i-1} + JSON(hour, side, signal, entered, p_touch, p_up, b)), h_0 = ''.
+Anyone can recompute it from data.json; combined with the commit history -> old signals cannot be edited / deleted without detection.
 
-Biến môi trường:
+Environment variables:
   PUBLIC_DIR             artifacts/public
   PUBLIC_INTERVAL_S      300
-  PUBLIC_SINCE           (YYYY-MM-DD) ngày bắt đầu forward test; mặc định = lệnh / tín hiệu đầu tiên
-  PUBLIC_BACKTEST_CSV    artifacts/1h_strategy_v2/backtest_trades.csv  (phần backtest tham khảo; bỏ trống để tắt)
-  PUBLIC_GITHUB_REPO     owner/repo   (bỏ trống = chỉ ghi file)
+  PUBLIC_SINCE           (YYYY-MM-DD) forward-test start date; default = first order / signal
+  PUBLIC_BACKTEST_CSV    artifacts/1h_strategy_v2/backtest_trades.csv  (reference backtest part; leave empty to disable)
+  PUBLIC_GITHUB_REPO     owner/repo   (empty = only write files)
   PUBLIC_GITHUB_BRANCH   main
-  PUBLIC_GITHUB_TOKEN    fine-grained token, quyền Contents: read/write trên repo đó
-  PUBLIC_REPO_URL        link hiển thị trên trang (vd https://github.com/owner/repo/commits/main/data.json)
+  PUBLIC_GITHUB_TOKEN    fine-grained token, Contents: read/write permission on that repo
+  PUBLIC_REPO_URL        link shown on the page (e.g. https://github.com/owner/repo/commits/main/data.json)
 """
 
 from __future__ import annotations
@@ -63,16 +63,16 @@ def rnd(x, n=3):
 
 
 # --------------------------------------------------------------------------- #
-# Tính toán thuần (có unit test)
+# Pure calculations (unit tested)
 # --------------------------------------------------------------------------- #
 def trade_pct(risk_frac: float, r_net: float, equity_after: float) -> float:
-    """Lãi / lỗ của một lệnh, % tài khoản tại lúc đóng lệnh."""
+    """Profit / loss of one order, as % of the account at the time the order closes."""
     before = equity_after - risk_frac * r_net
     return 100.0 * risk_frac * r_net / before
 
 
 def curve(trades: list[dict], start_equity: float = 1.0, start_ms: int | None = None) -> dict:
-    """trades: lệnh đã đóng (exit_close_ms, equity_after) theo thứ tự đóng. Trả về đường vốn %, sụt giảm %, tóm tắt."""
+    """trades: closed orders (exit_close_ms, equity_after) in closing order. Returns the equity curve %, drawdown %, summary."""
     pts = [{'t': iso(start_ms), 'ret': 0.0, 'dd': 0.0}] if start_ms is not None else []
     peak, eq, max_dd = start_equity, start_equity, 0.0
     streak = worst = 0
@@ -88,7 +88,7 @@ def curve(trades: list[dict], start_equity: float = 1.0, start_ms: int | None = 
 
 
 def monthly(trades: list[dict], start_equity: float = 1.0) -> list[dict]:
-    """Lợi nhuận theo tháng (lãi kép trong tháng), theo tháng ĐÓNG lệnh."""
+    """Monthly return (compounded within the month), by the month the order CLOSED."""
     out, eq0, cur = [], start_equity, None
     for t in trades:
         m = datetime.fromtimestamp(t['exit_close_ms'] / 1000, tz=timezone.utc).strftime('%Y-%m')
@@ -107,7 +107,7 @@ def monthly(trades: list[dict], start_equity: float = 1.0) -> list[dict]:
 
 
 def chain(signals: list[dict]) -> list[dict]:
-    """Chuỗi hash của các giờ tín hiệu (đã sắp theo thời gian)."""
+    """Hash chain of the signal hours (already sorted by time)."""
     h, out = '', []
     for s in signals:
         core = {k: s[k] for k in ('hour', 'side', 'signal', 'entered', 'p_touch', 'p_up', 'b')}
@@ -132,7 +132,7 @@ def summary(closed: list[dict], open_: list[dict], c: dict) -> dict:
 
 
 def backtest_section(csv_path: Path, risk: float) -> dict | None:
-    """Backtest tham khảo (trades CSV của strategy_h1.export_bundle) -> % tài khoản, lãi kép rủi ro `risk`."""
+    """Reference backtest (trades CSV from strategy_h1.export_bundle) -> % of account, compounded with risk `risk`."""
     if not csv_path or not Path(csv_path).exists():
         return None
     import pandas as pd
@@ -140,7 +140,7 @@ def backtest_section(csv_path: Path, risk: float) -> dict | None:
     T['exit'] = pd.to_datetime(T['exit_time'], utc=True)
     T['entry'] = pd.to_datetime(T['entry_time'], utc=True)
     T = T.sort_values('exit').reset_index(drop=True)
-    # cùng cách tính vốn của backtest: rủi ro = risk x vốn lúc vào lệnh
+    # same equity computation as the backtest: risk = risk x equity at entry
     ev = sorted([(r.entry.value, 0, i) for i, r in T.iterrows()] + [(r.exit.value, 1, i) for i, r in T.iterrows()],
                 key=lambda x: (x[0], -x[1]))
     eq, rk, after = 1.0, {}, {}
@@ -165,7 +165,7 @@ def backtest_section(csv_path: Path, risk: float) -> dict | None:
         years[y]['trades'] += m['trades']
         years[y]['_g'] *= 1 + m['ret'] / 100
     n = len(rows)
-    step = max(1, len(c['points']) // 400)                  # rút gọn đường vốn cho trang
+    step = max(1, len(c['points']) // 400)                  # downsample the equity curve for the page
     pts = c['points'][::step] + ([c['points'][-1]] if (len(c['points']) - 1) % step else [])
     return {'from': iso(T['entry'].min().value // 1_000_000), 'to': iso(T['exit'].max().value // 1_000_000),
             'trades': n, 'win_rate': rnd(100 * sum(x['pnl_pct'] > 0 for x in rows) / n, 1),
@@ -175,7 +175,7 @@ def backtest_section(csv_path: Path, risk: float) -> dict | None:
 
 
 # --------------------------------------------------------------------------- #
-# Đọc DB
+# Read DB
 # --------------------------------------------------------------------------- #
 def build(db, source: str = STRATEGY_SOURCE, since_ms: int | None = None, backtest: dict | None = None,
           repo_url: str | None = None, demo: bool = False) -> dict:
@@ -193,7 +193,7 @@ def build(db, source: str = STRATEGY_SOURCE, since_ms: int | None = None, backte
     closed, open_ = [], []
     for r in rows:
         side = 'LONG' if int(r['side']) > 0 else 'SHORT'
-        slr = float(p.get('sl_mult', 0.75)) * float(r['b_pct'])
+        slr = float(p.get('sl_mult', 1.0)) * float(r['b_pct'])
         base = {'signal_hour': iso(r['hour_open_ms']), 'side': side, 'entry_time': iso(r['entry_ms']),
                 'entry': rnd(r['entry'], 1), 'tp': rnd(r['tp'], 1), 'sl': rnd(r['sl'], 1)}
         if r['status'] in CLOSED:
@@ -208,7 +208,7 @@ def build(db, source: str = STRATEGY_SOURCE, since_ms: int | None = None, backte
                 eq = float(st['equity']) if st else 1.0
                 mark_r = int(r['side']) * math.log(last_px['c'] / float(r['entry'])) / slr
                 unreal = rnd(100 * float(r['risk_frac']) * mark_r / eq, 2)
-            open_.append({**base, 'status': 'Chờ khớp' if r['status'] == 'PENDING' else 'Đang mở',
+            open_.append({**base, 'status': 'Pending fill' if r['status'] == 'PENDING' else 'Open',
                           'last_price': rnd(last_px['c'], 1) if last_px else None, 'unrealized_pct': unreal})
     closed.sort(key=lambda t: t['exit_close_ms'])
     c = curve(closed, 1.0, since)
@@ -244,7 +244,7 @@ def build(db, source: str = STRATEGY_SOURCE, since_ms: int | None = None, backte
 
 
 # --------------------------------------------------------------------------- #
-# Xuất / đăng
+# Export / publish
 # --------------------------------------------------------------------------- #
 def write(out_dir: Path, data: dict) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -254,10 +254,10 @@ def write(out_dir: Path, data: dict) -> list[Path]:
 
 
 def page() -> str:
-    """Trang hoàn chỉnh để đặt trên hosting tĩnh (pipeline/web/index.html là phần thân)."""
+    """Complete page to place on static hosting (pipeline/web/index.html is the body)."""
     src = (HERE / 'index.html').read_text(encoding='utf-8')
     cut = src.index('<div class="wrap">')                # title, meta, font links, style -> <head>
-    return ('<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n'
+    return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             '<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>\n'
             + src[:cut] + '</head>\n<body>\n' + src[cut:] + '\n</body>\n</html>\n')
@@ -271,7 +271,7 @@ class GitHub:
                                        'X-GitHub-Api-Version': '2022-11-28'})
 
     def put(self, path: str, content: bytes, message: str) -> bool:
-        """Tạo / cập nhật file; bỏ qua nếu nội dung không đổi. Trả về True nếu có commit mới."""
+        """Create / update a file; skip if the content is unchanged. Returns True if a new commit was made."""
         r = self.c.get(f'/repos/{self.repo}/contents/{path}', params={'ref': self.branch})
         sha = None
         if r.status_code == 200:
@@ -302,7 +302,7 @@ def public_worker(once: bool = False):
     backtest = None
     try:
         backtest = backtest_section(Path(bt_csv), 0.01) if bt_csv else None
-    except Exception as exc:  # noqa: BLE001 - phần backtest là tuỳ chọn
+    except Exception as exc:  # noqa: BLE001 - the backtest section is optional
         log.warning('backtest section skipped: %s', exc)
     last_key = None
     with connect() as db:
@@ -316,8 +316,8 @@ def public_worker(once: bool = False):
                 files = write(out_dir, data)
                 pushed = False
                 if gh and k != last_key:
-                    msg = f'cập nhật {data["generated_at"]}: {data["summary"]["trades"]} lệnh đã đóng, ' \
-                          f'{data["summary"]["open"]} đang mở, chuỗi {(data["signals"]["chain_head"] or "")[:12]}'
+                    msg = f'update {data["generated_at"]}: {data["summary"]["trades"]} closed orders, ' \
+                          f'{data["summary"]["open"]} open, chain {(data["signals"]["chain_head"] or "")[:12]}'
                     for f in files:
                         pushed |= gh.put(f.name, f.read_bytes(), msg)
                 last_key = k

@@ -1,6 +1,6 @@
-"""Bundle không dùng pickle: ghi/đọc dạng zip (meta.json + history.npz + file XGBoost JSON + ONNX + mảng số của bộ tiền xử lý).
-- Bộ tiền xử lý dựng lại từ mảng cho kết quả GIỐNG HỆT bản gốc.
-- Bundle thật: bản zip dự báo y hệt bản joblib; không đọc pickle khi nạp zip; load_bundle vẫn đọc được joblib cũ."""
+"""Bundle without pickle: written/read as a zip (meta.json + history.npz + XGBoost JSON files + ONNX + numeric arrays of the preprocessor).
+- A preprocessor rebuilt from the arrays gives results IDENTICAL to the original.
+- Real bundle: the zip version forecasts exactly like the joblib version; no pickle is read when loading the zip; load_bundle can still read the old joblib."""
 import io
 import json
 import sys
@@ -72,7 +72,7 @@ class SyntheticBundle(unittest.TestCase):
             self.assertFalse(bundle_io.is_zip_bundle(j))
 
 
-@unittest.skipUnless(BUNDLE.exists(), 'thiếu bundle v2')
+@unittest.skipUnless(BUNDLE.exists(), 'v2 bundle missing')
 class RealBundle(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -115,8 +115,8 @@ class RealBundle(unittest.TestCase):
             self.assertFalse([n for n in names if n.endswith(('.pkl', '.pickle', '.joblib'))])
             for n in names:
                 if n.endswith('.npz'):
-                    np.load(io.BytesIO(z.read(n)), allow_pickle=False).files      # không cần allow_pickle
-        with mock.patch('joblib.load', side_effect=AssertionError('joblib.load được gọi khi nạp zip')), \
+                    np.load(io.BytesIO(z.read(n)), allow_pickle=False).files      # allow_pickle not needed
+        with mock.patch('joblib.load', side_effect=AssertionError('joblib.load was called while loading the zip')), \
                 mock.patch('pickle.loads', side_effect=AssertionError('pickle.loads')):
             self.st.load_bundle(self.zip)
 

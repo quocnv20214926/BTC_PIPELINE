@@ -1,0 +1,7 @@
+# Isolated stack for the latency measurement: own image tag, own volumes (project btc-latency).
+services:
+  init: {image: "btc-market-pipeline:latency"}
+  collector: {image: "btc-market-pipeline:latency"}
+  writer: {image: "btc-market-pipeline:latency"}
+  publisher: {image: "btc-market-pipeline:latency"}
+  strategy-h1: {image: "btc-market-pipeline:latency"}

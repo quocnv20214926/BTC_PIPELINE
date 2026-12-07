@@ -170,11 +170,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) FILTER (WHERE (payload->'decision'->>'good')::boolean) AS \"Tín hiệu H1 (24h)\" FROM signal_events WHERE source='strategy_h1_v2' AND event_time_ms >= (extract(epoch FROM now()) * 1000 - 86400000)",
+          "rawSql": "SELECT count(*) FILTER (WHERE (payload->'decision'->>'good')::boolean) AS \"H1 signals (24h)\" FROM signal_events WHERE source='strategy_h1_v2' AND event_time_ms >= (extract(epoch FROM now()) * 1000 - 86400000)",
           "refId": "A"
         }
       ],
-      "title": "Tín hiệu H1 / 24h",
+      "title": "H1 signals / 24h",
       "type": "stat"
     },
     {
@@ -226,11 +226,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"Đang mở\" FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('PENDING','OPEN')",
+          "rawSql": "SELECT count(*) AS \"Open\" FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('PENDING','OPEN')",
           "refId": "A"
         }
       ],
-      "title": "Lệnh paper đang mở",
+      "title": "Open paper trades",
       "type": "stat"
     },
     {
@@ -418,7 +418,7 @@
           "refId": "A"
         }
       ],
-      "title": "Dữ liệu đầu vào theo timeframe",
+      "title": "Input data by timeframe",
       "type": "timeseries"
     },
     {
@@ -434,7 +434,7 @@
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "xác suất",
+            "axisLabel": "probability",
             "axisPlacement": "auto",
             "drawStyle": "line",
             "fillOpacity": 0,
@@ -455,7 +455,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "nguong_touch"
+              "options": "touch_threshold"
             },
             "properties": [
               {
@@ -502,11 +502,11 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(event_time_ms/1000.0) AS time, (payload->'signal'->>'p_touch')::float AS p_touch, (payload->'signal'->>'p_up')::float AS p_up, (payload->'signal'->>'thr_touch')::float AS nguong_touch FROM signal_events WHERE source='strategy_h1_v2' AND payload->'signal' IS NOT NULL AND $__timeFilter(to_timestamp(event_time_ms/1000.0)) ORDER BY 1",
+          "rawSql": "SELECT to_timestamp(event_time_ms/1000.0) AS time, (payload->'signal'->>'p_touch')::float AS p_touch, (payload->'signal'->>'p_up')::float AS p_up, (payload->'signal'->>'thr_touch')::float AS touch_threshold FROM signal_events WHERE source='strategy_h1_v2' AND payload->'signal' IS NOT NULL AND $__timeFilter(to_timestamp(event_time_ms/1000.0)) ORDER BY 1",
           "refId": "A"
         }
       ],
-      "title": "Xác suất model theo giờ (p_touch, p_lên)",
+      "title": "Model probability by hour (p_touch, p_up)",
       "type": "timeseries"
     },
     {
@@ -539,7 +539,7 @@
         "sortBy": [
           {
             "desc": true,
-            "displayName": "nen_1h"
+            "displayName": "candle_1h"
           }
         ]
       },
@@ -548,11 +548,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp((payload->>'hour_open_ms')::bigint/1000.0) AS nen_1h, payload->'decision'->>'side' AS huong, (payload->'decision'->>'good')::boolean AS tin_hieu, payload->'decision'->>'admitted' AS vao_lenh, payload->'decision'->>'skip_reason' AS ly_do_bo, round((payload->'signal'->>'p_touch')::numeric,3) AS p_touch, round((payload->'signal'->>'p_up')::numeric,3) AS p_up, round((payload->'signal'->>'b_pct')::numeric*100,2) AS b_pct, payload->'data_quality'->>'decided_after_s' AS tre_s FROM signal_events WHERE source='strategy_h1_v2' ORDER BY event_time_ms DESC LIMIT 48",
+          "rawSql": "SELECT to_timestamp((payload->>'hour_open_ms')::bigint/1000.0) AS candle_1h, payload->'decision'->>'side' AS side, (payload->'decision'->>'good')::boolean AS signal, payload->'decision'->>'admitted' AS entered, payload->'decision'->>'skip_reason' AS skip_reason, round((payload->'signal'->>'p_touch')::numeric,3) AS p_touch, round((payload->'signal'->>'p_up')::numeric,3) AS p_up, round((payload->'signal'->>'b_pct')::numeric*100,2) AS b_pct, payload->'data_quality'->>'decided_after_s' AS delay_s FROM signal_events WHERE source='strategy_h1_v2' ORDER BY event_time_ms DESC LIMIT 48",
           "refId": "A"
         }
       ],
-      "title": "Tín hiệu H1 mới nhất",
+      "title": "Latest H1 signals",
       "type": "table"
     },
     {
@@ -566,7 +566,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "r_sau_phi"
+              "options": "r_after_fees"
             },
             "properties": [
               {
@@ -616,7 +616,7 @@
         "sortBy": [
           {
             "desc": true,
-            "displayName": "thoat_luc"
+            "displayName": "exit_time"
           }
         ]
       },
@@ -625,11 +625,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS thoat_luc, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS huong, status AS ket_qua, round(entry::numeric,1) AS gia_vao, round(exit_price::numeric,1) AS gia_thoat, round(r_net::numeric,3) AS r_sau_phi, round((state->>'slippage_r')::numeric,3) AS lech_vs_backtest_r, round(equity_after::numeric,4) AS von FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('TP','SL','ANOMALY','TIMEOUT') ORDER BY exit_close_ms DESC LIMIT 50",
+          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS exit_time, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS side, status AS result, round(entry::numeric,1) AS entry_price, round(exit_price::numeric,1) AS exit_price, round(r_net::numeric,3) AS r_after_fees, round((state->>'slippage_r')::numeric,3) AS slippage_vs_backtest_r, round(equity_after::numeric,4) AS equity FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('TP','SL','ANOMALY','TIMEOUT') ORDER BY exit_close_ms DESC LIMIT 50",
           "refId": "A"
         }
       ],
-      "title": "Lệnh paper đã đóng",
+      "title": "Closed paper trades",
       "type": "table"
     },
     {
@@ -709,7 +709,7 @@
           "refId": "A"
         }
       ],
-      "title": "Sức khỏe các service",
+      "title": "Service health",
       "type": "table"
     },
     {
@@ -749,7 +749,7 @@
           "refId": "A"
         }
       ],
-      "title": "Outbox backlog theo topic",
+      "title": "Outbox backlog by topic",
       "type": "table"
     },
     {
@@ -789,7 +789,7 @@
           "refId": "A"
         }
       ],
-      "title": "Lỗi / bất thường dữ liệu",
+      "title": "Data errors / anomalies",
       "type": "table"
     },
     {
@@ -805,7 +805,7 @@
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "vốn (×)",
+            "axisLabel": "equity (×)",
             "axisPlacement": "auto",
             "drawStyle": "line",
             "fillOpacity": 10,
@@ -848,11 +848,11 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS time, equity_after AS von FROM strategy_trades WHERE source='strategy_h1_v2' AND equity_after IS NOT NULL AND $__timeFilter(to_timestamp(exit_close_ms/1000.0)) ORDER BY 1",
+          "rawSql": "SELECT to_timestamp(exit_close_ms/1000.0) AS time, equity_after AS equity FROM strategy_trades WHERE source='strategy_h1_v2' AND equity_after IS NOT NULL AND $__timeFilter(to_timestamp(exit_close_ms/1000.0)) ORDER BY 1",
           "refId": "A"
         }
       ],
-      "title": "Vốn paper (lãi kép, rủi ro 1%/lệnh)",
+      "title": "Paper equity (compounded, 1% risk/trade)",
       "type": "timeseries"
     },
     {
@@ -911,11 +911,11 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT time, r_tich_luy FROM (SELECT to_timestamp(exit_close_ms/1000.0) AS time, sum(r_net) OVER (ORDER BY exit_close_ms) AS r_tich_luy FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL) x WHERE $__timeFilter(time) ORDER BY 1",
+          "rawSql": "SELECT time, cumulative_r FROM (SELECT to_timestamp(exit_close_ms/1000.0) AS time, sum(r_net) OVER (ORDER BY exit_close_ms) AS cumulative_r FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL) x WHERE $__timeFilter(time) ORDER BY 1",
           "refId": "A"
         }
       ],
-      "title": "R tích luỹ (sau phí)",
+      "title": "Cumulative R (after fees)",
       "type": "timeseries"
     },
     {
@@ -951,11 +951,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT to_timestamp(hour_open_ms/1000.0) AS nen_1h, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS huong, status, to_timestamp(entry_ms/1000.0) AS vao_luc, round(entry::numeric,1) AS gia_vao, round(tp::numeric,1) AS tp, round(sl::numeric,1) AS sl, round(b_pct::numeric*100,2) AS b_pct, round((state->>'last_close')::numeric,1) AS gia_gan_nhat FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('PENDING','OPEN') ORDER BY hour_open_ms",
+          "rawSql": "SELECT to_timestamp(hour_open_ms/1000.0) AS candle_1h, CASE WHEN side>0 THEN 'LONG' ELSE 'SHORT' END AS side, status, to_timestamp(entry_ms/1000.0) AS entry_time, round(entry::numeric,1) AS entry_price, round(tp::numeric,1) AS tp, round(sl::numeric,1) AS sl, round(b_pct::numeric*100,2) AS b_pct, round((state->>'last_close')::numeric,1) AS last_price FROM strategy_trades WHERE source='strategy_h1_v2' AND status IN ('PENDING','OPEN') ORDER BY hour_open_ms",
           "refId": "A"
         }
       ],
-      "title": "Lệnh paper đang mở",
+      "title": "Open paper trades",
       "type": "table"
     },
     {
@@ -991,11 +991,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT status AS ket_qua, count(*) AS so_lenh, round(avg(r_net)::numeric,3) AS r_tb, round(sum(r_net)::numeric,2) AS tong_r, round(avg((state->>'slippage_r')::float)::numeric,3) AS lech_tb_r FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL GROUP BY 1 UNION ALL SELECT 'TỔNG', count(*), round(avg(r_net)::numeric,3), round(sum(r_net)::numeric,2), round(avg((state->>'slippage_r')::float)::numeric,3) FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL",
+          "rawSql": "SELECT status AS result, count(*) AS trades, round(avg(r_net)::numeric,3) AS avg_r, round(sum(r_net)::numeric,2) AS total_r, round(avg((state->>'slippage_r')::float)::numeric,3) AS avg_slippage_r FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL GROUP BY 1 UNION ALL SELECT 'TỔNG', count(*), round(avg(r_net)::numeric,3), round(sum(r_net)::numeric,2), round(avg((state->>'slippage_r')::float)::numeric,3) FROM strategy_trades WHERE source='strategy_h1_v2' AND r_net IS NOT NULL",
           "refId": "A"
         }
       ],
-      "title": "Tổng kết lệnh paper theo kết quả",
+      "title": "Paper trade summary by result",
       "type": "table"
     },
     {
@@ -1009,7 +1009,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "tre_phut"
+              "options": "lag_min"
             },
             "properties": [
               {
@@ -1067,11 +1067,11 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT kind, to_timestamp(max(period_end_ms)/1000.0) AS ky_moi_nhat, round((extract(epoch FROM now())*1000 - max(period_end_ms))/60000.0) AS tre_phut, count(*) FILTER (WHERE period_start_ms >= extract(epoch FROM now())*1000 - 86400000) AS so_dong_24h FROM observations WHERE timeframe='5m' AND kind IN ('candle','oi','ratio','top_ratio','top_acct_ratio','premium') GROUP BY kind ORDER BY kind",
+          "rawSql": "SELECT kind, to_timestamp(max(period_end_ms)/1000.0) AS latest_period, round((extract(epoch FROM now())*1000 - max(period_end_ms))/60000.0) AS lag_min, count(*) FILTER (WHERE period_start_ms >= extract(epoch FROM now())*1000 - 86400000) AS rows_24h FROM observations WHERE timeframe='5m' AND kind IN ('candle','oi','ratio','top_ratio','top_acct_ratio','premium') GROUP BY kind ORDER BY kind",
           "refId": "A"
         }
       ],
-      "title": "Độ mới dữ liệu đầu vào chiến lược (5m)",
+      "title": "Strategy input data freshness (5m)",
       "type": "table"
     }
   ],

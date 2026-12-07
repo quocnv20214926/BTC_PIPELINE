@@ -1,4 +1,4 @@
-"""Web: FastAPI. Giao diện tĩnh + API chỉ-đọc cho trợ lý. Chạy: python -m assistant"""
+"""Web: FastAPI. Static UI + read-only API for the assistant. Run: python -m assistant"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -27,9 +27,9 @@ class FeedbackIn(BaseModel):
 
 
 def client_ip(req, trusted_proxies: int = 0) -> str:
-    """IP dùng cho rate-limit. Mặc định là IP của kết nối trực tiếp (không tin header, tránh giả mạo X-Forwarded-For).
-    Sau reverse proxy / Tailscale Funnel: đặt ASSISTANT_TRUSTED_PROXIES = số proxy tin cậy; lấy phần tử thứ N tính từ
-    PHẢI của X-Forwarded-For (phần proxy tin cậy tự nối thêm), không lấy phần tử trái cùng do client tự khai."""
+    """IP used for rate limiting. By default it is the IP of the direct connection (headers are not trusted, to prevent X-Forwarded-For spoofing).
+    Behind a reverse proxy / Tailscale Funnel: set ASSISTANT_TRUSTED_PROXIES = number of trusted proxies; take the N-th element
+    from the RIGHT of X-Forwarded-For (the part the trusted proxies append themselves), not the leftmost one the client declares."""
     direct = req.client.host if req.client else "anon"
     if trusted_proxies <= 0:
         return direct
@@ -50,8 +50,8 @@ def create_app(store, settings, llm=None, warm: bool = False) -> FastAPI:
                     for t in store.trades(None, 5):
                         if t["status"] != "CANCELLED" and not store.get_explanation(t["trade_id"]):
                             E.explain_trade(store, settings, llm, t["trade_id"])
-                except Exception as e:  # nền: không được làm sập web
-                    print("[assistant] warm lỗi:", type(e).__name__)
+                except Exception as e:  # background: must not crash the web server
+                    print("[assistant] warm-up error:", type(e).__name__)
                 time.sleep(60)
         threading.Thread(target=loop, daemon=True).start()
 
@@ -88,26 +88,26 @@ def create_app(store, settings, llm=None, warm: bool = False) -> FastAPI:
     @app.get("/api/candles")
     def candles(tf: str, frm: int = Query(alias="from"), to: int = 0):
         if tf not in charts.TF_MS:
-            raise HTTPException(400, "tf phải là 5m | 15m | 1h | 4h | 1d")
+            raise HTTPException(400, "tf must be 5m | 15m | 1h | 4h | 1d")
         if to <= 0:
             to = now_ms()
         if frm < 0 or to < frm:
-            raise HTTPException(400, "khoảng thời gian không hợp lệ")
+            raise HTTPException(400, "invalid time range")
         rows = cs.range(tf, frm, to)
         return {"tf": tf, "candles": [{"time": r[0] // 1000, "open": r[1], "high": r[2], "low": r[3], "close": r[4]} for r in rows]}
 
     @app.get("/api/trades")
     def trades(limit: int = 30):
-        return [{"ma_lenh": t["trade_id"][:8], "huong": t["side_name"], "trang_thai": t["status"], "R_rong": t.get("r_net"),
-                 "pct": t.get("pnl_pct"), "thoi_diem_ms": t["hour_open_ms"]} for t in store.trades(None, max(1, min(limit, 100)))]
+        return [{"trade_id": t["trade_id"][:8], "side": t["side_name"], "status": t["status"], "r_net": t.get("r_net"),
+                 "pct": t.get("pnl_pct"), "time_ms": t["hour_open_ms"]} for t in store.trades(None, max(1, min(limit, 100)))]
 
     @app.get("/api/trades/{ref}/explain")
     def trade_explain(ref: str, request: Request):
         if not bot.limiter.allow("exp:" + client_ip(request, settings.trusted_proxies)):
-            raise HTTPException(429, "quá nhanh")
+            raise HTTPException(429, "too many requests")
         rec = E.explain_trade(store, settings, llm, ref)
         if not rec:
-            raise HTTPException(404, "không có lệnh")
+            raise HTTPException(404, "trade not found")
         return {"text": rec["text"], "mode": rec["mode"], "facts": rec["facts"]}
 
     @app.get("/api/performance")
@@ -116,7 +116,7 @@ def create_app(store, settings, llm=None, warm: bool = False) -> FastAPI:
             lo, hi, label = metrics.period_bounds(period, now_ms())
         except ValueError as e:
             raise HTTPException(400, str(e))
-        return {**metrics.performance(metrics.window(store.trades(), lo, hi), settings.start_equity), "giai_doan": label}
+        return {**metrics.performance(metrics.window(store.trades(), lo, hi), settings.start_equity), "period_label": label}
 
     @app.post("/api/chat")
     def chat(body: ChatIn, request: Request):
@@ -125,7 +125,7 @@ def create_app(store, settings, llm=None, warm: bool = False) -> FastAPI:
     @app.post("/api/feedback")
     def feedback(body: FeedbackIn):
         if not store.set_feedback(body.qa_id, body.value, body.comment):
-            raise HTTPException(404, "không có câu trả lời")
+            raise HTTPException(404, "answer not found")
         return {"ok": True}
 
     return app

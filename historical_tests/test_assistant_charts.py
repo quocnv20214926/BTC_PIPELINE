@@ -17,35 +17,35 @@ class Curve(unittest.TestCase):
         c = charts.curve_stats(tr)
         self.assertEqual([p[1] for p in c["points"]], [1.0, 0.0, -1.0, 1.0])
         self.assertEqual(c["max_dd"], 2.0)
-        self.assertEqual(c["stats"]["tong_R"], 1.0); self.assertEqual(c["stats"]["so_lenh"], 4)
-        self.assertEqual(c["stats"]["ti_le_thang_pct"], 50.0)
-        self.assertAlmostEqual(c["stats"]["R_tren_DD"], 0.5)
+        self.assertEqual(c["stats"]["total_r"], 1.0); self.assertEqual(c["stats"]["n_trades"], 4)
+        self.assertEqual(c["stats"]["win_rate_pct"], 50.0)
+        self.assertAlmostEqual(c["stats"]["r_over_dd"], 0.5)
         self.assertEqual((c["dd_from_ms"], c["dd_to_ms"]), (T0 + 1 * H, T0 + 3 * H))
 
     def test_rdd_series_ignores_tiny_drawdowns(self):
         tr = [{"exit_ms": T0 + 1 * H, "R": 5.0}, {"exit_ms": T0 + 2 * H, "R": -0.1}, {"exit_ms": T0 + 3 * H, "R": -1.5}]
         c = charts.curve_stats(tr)
-        self.assertEqual(c["rdd"][1][1], 0.0)                      # sụt giảm 0.1R < 1R
+        self.assertEqual(c["rdd"][1][1], 0.0)                      # drawdown of 0.1R < 1R
         self.assertAlmostEqual(c["rdd"][2][1], 3.4 / 1.6, places=3)
 
     def test_empty(self):
         c = charts.curve_stats([])
-        self.assertEqual(c["points"], []); self.assertEqual(c["stats"]["so_lenh"], 0)
+        self.assertEqual(c["points"], []); self.assertEqual(c["stats"]["n_trades"], 0)
 
 
 class Equity(unittest.TestCase):
     def test_compounding_risk_on_entry_equity(self):
         tr = [{"entry_ms": T0, "exit_ms": T0 + H, "R": 1.0}, {"entry_ms": T0 + 2 * H, "exit_ms": T0 + 3 * H, "R": -1.0}]
         e = charts.equity_stats(tr, 0.01)
-        self.assertAlmostEqual(e["points"][0][1], 1.0, places=6)            # +1R = +1% tài khoản
-        self.assertAlmostEqual(e["points"][1][1], -0.01, places=6)          # rủi ro lệnh 2 = 1% x 1.01
+        self.assertAlmostEqual(e["points"][0][1], 1.0, places=6)            # +1R = +1% of the account
+        self.assertAlmostEqual(e["points"][1][1], -0.01, places=6)          # trade 2 risks 1% x 1.01
         self.assertAlmostEqual(e["max_dd_pct"], 1.0, places=2)              # (1.01 - 0.9999) / 1.01
-        self.assertAlmostEqual(e["stats"]["loi_nhuan_pct"], -0.01, places=6)
+        self.assertAlmostEqual(e["stats"]["return_pct"], -0.01, places=6)
 
     def test_overlapping_trades_use_entry_equity(self):
         tr = [{"entry_ms": T0, "exit_ms": T0 + 2 * H, "R": 1.0}, {"entry_ms": T0 + H, "exit_ms": T0 + 3 * H, "R": 1.0}]
         e = charts.equity_stats(tr, 0.01)
-        self.assertAlmostEqual(e["points"][1][1], 2.0, places=6)            # cả hai rủi ro 1% x 1.0, không cộng dồn
+        self.assertAlmostEqual(e["points"][1][1], 2.0, places=6)            # both risk 1% x 1.0, no stacking
 
     def test_ratio_series_waits_for_1pct_drawdown(self):
         tr = [{"entry_ms": T0, "exit_ms": T0 + H, "R": 5.0}, {"entry_ms": T0 + 2 * H, "exit_ms": T0 + 3 * H, "R": -0.1}]
@@ -54,7 +54,7 @@ class Equity(unittest.TestCase):
 
     def test_empty(self):
         e = charts.equity_stats([], 0.01)
-        self.assertEqual(e["points"], []); self.assertEqual(e["stats"]["so_lenh"], 0)
+        self.assertEqual(e["points"], []); self.assertEqual(e["stats"]["n_trades"], 0)
 
 
 
@@ -82,14 +82,14 @@ class Loaders(unittest.TestCase):
         d = Path(tempfile.mkdtemp()); p = d / "c.csv"
         with p.open("w", newline="") as f:
             w = csv.writer(f); w.writerow(["open_time_ms", "open_time_utc", "open", "high", "low", "close"])
-            for i in range(24):           # 24 nến 5m = 2 giờ
+            for i in range(24):           # 24 5m candles = 2 hours
                 w.writerow([T0 + i * 300_000, "", 10 + i, 12 + i, 9 + i, 11 + i])
         class Db:
             def candles_1m(self, since_ms): return [r for r in [[T0 + 2 * H, 50, 60, 40, 55], [T0 + 2 * H + 60_000, 55, 70, 50, 65]] if r[0] >= since_ms]
         src = charts.CandleSource(p, Db())
         rows = src.hourly(T0, T0 + 3 * H)
         self.assertEqual([r[0] for r in rows], [T0, T0 + H, T0 + 2 * H])
-        self.assertEqual(rows[0][1], 10.0); self.assertEqual((rows[2][2], rows[2][3], rows[2][4]), (70, 40, 65))   # 2 nến 1m gộp thành 1h
+        self.assertEqual(rows[0][1], 10.0); self.assertEqual((rows[2][2], rows[2][3], rows[2][4]), (70, 40, 65))   # 2 1m candles merged into 1h
 
 
 def write_5m(n, start=T0):
@@ -105,7 +105,7 @@ class Timeframes(unittest.TestCase):
     def test_range_aggregates_5m_to_15m(self):
         rows = charts.CandleSource(write_5m(12)).range("15m", T0, T0 + H)
         self.assertEqual(len(rows), 4)
-        self.assertEqual(rows[0], [T0, 100.0, 105.0, 99.0, 103.0])          # open đầu, high max, low min, close cuối
+        self.assertEqual(rows[0], [T0, 100.0, 105.0, 99.0, 103.0])          # first open, max high, min low, last close
         self.assertEqual(rows[1][0], T0 + 900_000)
 
     def test_range_5m_is_raw_and_limit_keeps_latest(self):
@@ -115,7 +115,7 @@ class Timeframes(unittest.TestCase):
         self.assertEqual(len(r), 10); self.assertEqual(r[-1][0], T0 + 29 * 300_000)
 
     def test_range_1d_and_4h_buckets_align_to_utc(self):
-        src = charts.CandleSource(write_5m(12 * 24 * 3))      # 3 ngày
+        src = charts.CandleSource(write_5m(12 * 24 * 3))      # 3 days
         d = src.range("1d", T0, T0 + 3 * charts.DAY)
         self.assertTrue(all(r[0] % charts.DAY == 0 for r in d))
         h4 = src.range("4h", T0, T0 + 3 * charts.DAY)
@@ -129,7 +129,7 @@ class Timeframes(unittest.TestCase):
         class Db:
             def candles_1m(self, since_ms): return [[T0 + 11 * 300_000, 1, 1, 1, 1], [T0 + 12 * 300_000, 7, 9, 6, 8]]
         rows = charts.CandleSource(write_5m(12), Db()).range("5m", T0, T0 + 2 * H)
-        self.assertEqual(len(rows), 13); self.assertEqual(rows[11][4], 112.0)   # dòng DB trùng thời gian với CSV bị bỏ
+        self.assertEqual(len(rows), 13); self.assertEqual(rows[11][4], 112.0)   # the DB row with the same timestamp as the CSV is dropped
         self.assertEqual(rows[12], [T0 + 12 * 300_000, 7, 9, 6, 8])
 
     def test_last_ms_and_pick_tf(self):
@@ -158,7 +158,7 @@ class ViewData(unittest.TestCase):
               {"entry_ms": T0 - 9 * H, "exit_ms": T0 - 8 * H, "side": 1, "entry": 1.0, "exit": 2.0, "R": 1, "result": "TP", "b": 0.01}]
         out = charts.build_view(tr, T0, T0 + 47 * H, risk=0.02)
         self.assertEqual(len(out["trades"]), 1); self.assertIn("tp", out["trades"][0]); self.assertIn("sl", out["trades"][0])
-        self.assertEqual(out["curve"]["stats"]["so_lenh"] if "stats" in out["curve"] else out["curve"]["pct"]["stats"]["so_lenh"], 1)
+        self.assertEqual(out["curve"]["stats"]["n_trades"] if "stats" in out["curve"] else out["curve"]["pct"]["stats"]["n_trades"], 1)
         self.assertEqual(out["from_ms"], T0)
 
 

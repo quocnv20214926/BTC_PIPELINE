@@ -1,5 +1,4 @@
 import hashlib
-import json
 import unittest
 
 from pipeline.core import canonical
@@ -57,7 +56,7 @@ class PublicSiteTests(unittest.TestCase):
     def test_page_is_complete_html(self):
         html = page()
         self.assertTrue(html.startswith('<!doctype html>'))
-        self.assertIn('<html lang="vi">', html)
+        self.assertIn('<html lang="en">', html)
         self.assertIn("fetch('data.json'", html)
 
 

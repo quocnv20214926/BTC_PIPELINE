@@ -17,22 +17,22 @@ class Explain(unittest.TestCase):
         self.assertIn("LONG", rec["text"]); self.assertIn("62", rec["text"])
 
     def test_llm_answer_used_when_numbers_grounded(self):
-        llm = FakeLLM([LLMResult(text="Lệnh LONG vì xác suất chạm 62% và xác suất lên 58%.", tokens_in=10, tokens_out=5)])
+        llm = FakeLLM([LLMResult(text="LONG trade because the touch probability is 62% and the up probability is 58%.", tokens_in=10, tokens_out=5)])
         rec = explain.explain_trade(store(), Settings(api_key="k"), llm, "t1abcdef")
         self.assertEqual(rec["mode"], "llm"); self.assertTrue(rec["checks"]["numbers_ok"])
 
     def test_invented_number_falls_back_to_template(self):
-        llm = FakeLLM([LLMResult(text="Xác suất thắng 91%.", tokens_in=1, tokens_out=1)])
+        llm = FakeLLM([LLMResult(text="Win probability 91%.", tokens_in=1, tokens_out=1)])
         rec = explain.explain_trade(store(), Settings(api_key="k"), llm, "t1abcdef")
         self.assertEqual(rec["mode"], "template"); self.assertFalse(rec["checks"]["numbers_ok"])
 
     def test_profit_promise_falls_back(self):
-        llm = FakeLLM([LLMResult(text="Chắc chắn lãi, xác suất 62%.", tokens_in=1, tokens_out=1)])
+        llm = FakeLLM([LLMResult(text="Guaranteed profit, probability 62%.", tokens_in=1, tokens_out=1)])
         rec = explain.explain_trade(store(), Settings(api_key="k"), llm, "t1abcdef")
         self.assertEqual(rec["mode"], "template")
 
     def test_cached_and_budget(self):
-        s = store(); llm = FakeLLM([LLMResult(text="LONG, xác suất chạm 62%.", tokens_in=1, tokens_out=1)])
+        s = store(); llm = FakeLLM([LLMResult(text="LONG, touch probability 62%.", tokens_in=1, tokens_out=1)])
         a = explain.explain_trade(s, Settings(api_key="k"), llm, "t1abcdef")
         b = explain.explain_trade(s, Settings(api_key="k"), llm, "t1abcdef")
         self.assertEqual(a["text"], b["text"]); self.assertEqual(llm.calls, 1)

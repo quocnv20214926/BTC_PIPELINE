@@ -14,7 +14,6 @@ Chạy lại: bỏ qua bài đã có. Bước 2 mở 4 bài song song (--workers
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed

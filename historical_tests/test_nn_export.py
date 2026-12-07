@@ -1,5 +1,5 @@
-"""Model Direction NN (TabM / LSTM) xuất sang ONNX (nn_models.export_model / predict_model) phải dự báo giống torch.
-Container live không có torch, chỉ có onnxruntime. Cần torch + onnxruntime (môi trường train) - không có thì bỏ qua."""
+"""The Direction NN model (TabM / LSTM) exported to ONNX (nn_models.export_model / predict_model) must forecast the same as torch.
+The live container has no torch, only onnxruntime. Needs torch + onnxruntime (training environment) - skipped if absent."""
 
 import importlib.util
 import sys
@@ -14,14 +14,14 @@ sys.path.insert(0, str(ROOT / 'model_training'))
 HAS_TORCH = all(importlib.util.find_spec(m) is not None for m in ('torch', 'onnxruntime'))
 
 
-@unittest.skipUnless(HAS_TORCH, 'cần torch + onnxruntime')
+@unittest.skipUnless(HAS_TORCH, 'requires torch + onnxruntime')
 class NNExportTests(unittest.TestCase):
     def _data(self, n=1500, d=12):
         rng = np.random.default_rng(0)
         X = rng.normal(size=(n, d))
         X[rng.random((n, d)) < 0.03] = np.nan
         ts = (np.arange(n) * 3600 * 10**9).astype(np.int64)
-        ts[800:] += 30 * 3600 * 10**9                       # gap: chuỗi LSTM phải cắt ở đây
+        ts[800:] += 30 * 3600 * 10**9                       # gap: the LSTM sequence must be cut here
         y = (np.nan_to_num(X[:, 0]) + rng.normal(size=n) > 0).astype(int) + (rng.random(n) < 0.3)
         return X, ts, y
 
@@ -39,7 +39,7 @@ class NNExportTests(unittest.TestCase):
                 ex = nm.export_model(m)
                 p_n = nm.predict_model(ex, X, ts, te)
                 self.assertLess(float(np.abs(p_t - p_n).max()), 1e-5)
-                if kind == 'lstm':                           # chỉ đưa vào seq_len hàng cuối như live
+                if kind == 'lstm':                           # feed only the last seq_len rows as in live
                     i = te[-1]
                     p_live = nm.predict_model(ex, X[i - 7:i + 1], ts[i - 7:i + 1])[-1]
                     self.assertLess(float(np.abs(p_live - p_t[-1]).max()), 1e-5)

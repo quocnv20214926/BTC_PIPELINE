@@ -1,4 +1,4 @@
--- Bảng của trợ lý (tạo khi khởi động, idempotent). Trợ lý không ghi vào bảng nào khác của pipeline.
+-- Assistant tables (created at startup, idempotent). The assistant writes to no other pipeline table.
 CREATE TABLE IF NOT EXISTS assistant_explanations (
     trade_id text PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS assistant_qa_log (
     id text PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),
     session_id text,
-    question text,                            -- đã che thông tin cá nhân
+    question text,                            -- personal information redacted
     answer text,
     mode text,                                -- llm | template | blocked | budget
     model text,

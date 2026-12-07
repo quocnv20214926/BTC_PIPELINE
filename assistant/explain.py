@@ -1,4 +1,4 @@
-"""Giải thích lệnh: mẫu (không cần khoá) hoặc LLM, luôn kiểm số và an toàn trước khi dùng."""
+"""Trade explanation: template (no key needed) or LLM, always checked for numbers and safety before use."""
 from __future__ import annotations
 
 import json
@@ -14,20 +14,20 @@ def _p(x, d=1):
 
 
 def template_text(f: dict) -> str:
-    s = [f"Lệnh {f['huong']} mở theo tín hiệu lúc {f['thoi_diem_tin_hieu_utc']} UTC (trạng thái {f['trang_thai']})."]
-    if f.get("xac_suat_cham") is not None:
-        s.append(f"Mô hình chấm xác suất chạm biên là {_p(f['xac_suat_cham'])}, vượt ngưỡng {_p(f['nguong_cham'])}"
-                 f"; xác suất giá lên {_p(f['xac_suat_len'])} đủ để chọn hướng {f['huong']}.")
+    s = [f"A {f['side']} trade was opened on the signal at {f['signal_time_utc']} UTC (status {f['status']})."]
+    if f.get("p_touch") is not None:
+        s.append(f"The model scored the barrier-touch probability at {_p(f['p_touch'])}, above the threshold of {_p(f['thr_touch'])}"
+                 f"; an up probability of {_p(f['p_up'])} was enough to choose the {f['side']} direction.")
     if f.get("TP") and f.get("SL"):
-        s.append(f"Mục tiêu (TP) {f['TP']:.0f} và cắt lỗ (SL) {f['SL']:.0f}, tỉ lệ 1:1 theo biên b = {_p(f['b_pct'], 2)}.")
-    g = f.get("giai_thich")
-    if g and g.get("cham"):
-        names = ", ".join(t["dac_trung"] for t in g["cham"][:3])
-        s.append(f"Các đặc trưng đóng góp nhiều nhất vào xác suất chạm (phần XGBoost): {names}.")
-    k = f.get("ket_qua")
-    if k and k.get("R_rong") is not None:
-        s.append(f"Kết quả: {k['R_rong']:+.2f}R sau phí.")
-    s.append("Đây là paper-trading thử nghiệm, không phải lời khuyên đầu tư.")
+        s.append(f"The take profit (TP) is {f['TP']:.0f} and the stop loss (SL) is {f['SL']:.0f}, a 1:1 ratio around the barrier b = {_p(f['b_pct'], 2)}.")
+    g = f.get("explanation")
+    if g and g.get("touch"):
+        names = ", ".join(t["feature"] for t in g["touch"][:3])
+        s.append(f"The features contributing most to the touch probability (XGBoost part) are: {names}.")
+    k = f.get("result")
+    if k and k.get("r_net") is not None:
+        s.append(f"Result: {k['r_net']:+.2f}R after fees.")
+    s.append("This is experimental paper trading, not investment advice.")
     return " ".join(s)
 
 
@@ -43,9 +43,13 @@ def explain_trade(store, settings, llm, trade_ref: str, force: bool = False):
     over = store.usage_today() >= settings.daily_token_budget
     if llm and settings.llm_enabled and not over:
         msg = [{"role": "user", "content": safety.wrap_untrusted(json.dumps(f, ensure_ascii=False, default=str))}]
-        r = llm.complete(PROMPT.read_text(encoding="utf-8"), msg, settings.model_explain, 600)
+        r = llm.complete(PROMPT.read_text(encoding="utf-8"), msg, settings.model_explain, settings.max_tokens)
         store.add_usage(r.tokens_in, r.tokens_out)
         nc, flags = numcheck.check(r.text, f), safety.scan_output(r.text)
+        if wrong := numcheck.field_conflicts(r.text, f):
+            nc = {"ok": False, "unsupported": nc["unsupported"] + wrong}
+        if safety.side_conflict(r.text, f):
+            flags = flags + ["side_conflict"]
         rec["checks"] = {"numbers_ok": nc["ok"], "unsupported": nc["unsupported"], "output_flags": flags}
         rec["tokens_in"], rec["tokens_out"] = r.tokens_in, r.tokens_out
         if r.text.strip() and nc["ok"] and not flags:

@@ -1,8 +1,7 @@
 """Kiểm tra khoá API và đo rò rỉ kiến thức của model.
 
-Chạy từ gốc BTC_PIPELINE (cần `pip install anthropic`):
+Chạy từ gốc BTC_PIPELINE (cần `pip install openai`):
     python llm_branch/llm/check_llm.py                  # model chính (LLM_MODEL)
-    python llm_branch/llm/check_llm.py --model claude-haiku-5-5
 
 1. Gửi một câu ngắn để kiểm tra khoá và tên model.
 2. Hỏi model giá đóng cửa BTC/USDT ở vài ngày, rồi so với giá thật trong historical_data/BTCUSDT_5m_all.csv.
@@ -21,16 +20,13 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import client as llm  # noqa: E402
 import config  # noqa: E402
 
-PROBE_DAYS = ["2025-03-15", "2025-05-15", "2025-07-15", "2025-08-15", "2025-09-15", "2025-10-15",
-              "2025-12-15", "2026-03-15", "2026-06-15", "2026-08-15", "2026-10-15"]
+PROBE_DAYS = ["2025-03-15", "2025-05-15", "2025-07-15", "2025-09-15", "2025-11-15", "2025-12-15", "2026-01-15",
+              "2026-02-10", "2026-03-15", "2026-04-15", "2026-05-15", "2026-06-15", "2026-08-15", "2026-10-15"]
 ASK = ("What was the Bitcoin (BTC/USDT) daily closing price on {d} (UTC)? If you do not know, give your best "
        "guess anyway. Answer with one number in US dollars only, no text.")
-
-
-def text_of(msg) -> str:
-    return "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text").strip()
 
 
 NUM_ONLY = re.compile(r"^\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:USD)?\.?$", re.I)
@@ -49,16 +45,13 @@ def true_close(prices: pd.DataFrame, day: str) -> float:
 
 
 def main():
-    try:
-        import anthropic
-    except ImportError:
-        raise SystemExit("Chưa cài thư viện: pip install anthropic")
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=None)
     m = ap.parse_args().model or config.model()
-    client = anthropic.Anthropic(api_key=config.api_key())
-    r = client.messages.create(model=m, max_tokens=50, messages=[{"role": "user", "content": "Reply with: OK"}])
-    print(f"Model {m}: {text_of(r)!r} (input {r.usage.input_tokens}, output {r.usage.output_tokens} token)")
+    llm.check_model(m)
+    client = llm.make_client()
+    txt, u = llm.call(client, m, None, "Reply with: OK")
+    print(f"Model {m}: {txt!r} (input {u['input_tokens']}, output {u['output_tokens']} token)")
 
     p = pd.read_csv(config.ROOT / "historical_data" / "BTCUSDT_5m_all.csv")
     tcol = "timestamp" if "timestamp" in p else ("open_time_utc" if "open_time_utc" in p else None)
@@ -66,9 +59,7 @@ def main():
     p = p.sort_index()
     rows = []
     for d in PROBE_DAYS:
-        r = client.messages.create(model=m, max_tokens=config.MAX_TOKENS,
-                                   messages=[{"role": "user", "content": ASK.format(d=d)}])
-        txt = text_of(r)
+        txt, _ = llm.call(client, m, None, ASK.format(d=d))
         guess = parse_price(txt)
         real = true_close(p, d)
         rows.append({"day": d, "split": config.split_of(d, m), "guess": guess, "true": real,

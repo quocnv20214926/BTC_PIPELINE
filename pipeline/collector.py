@@ -13,16 +13,16 @@ from .core import (COLLECT_KINDS_BY_TIMEFRAME, END_STAMPED_KINDS, INTERVALS, INS
 from .kafka_io import Sender
 from .storage import connect, heartbeat
 
-# Logger dùng chung cho cả hai nguồn dữ liệu REST và WebSocket. Các log ở đây
-# giúp phân biệt lỗi mạng, lỗi phản hồi từ Binance và trạng thái kết nối realtime.
+# Logger shared by both the REST and WebSocket data sources. The logs here
+# help distinguish network errors, Binance response errors and realtime connection state.
 log = logging.getLogger(__name__)
-# BASE là máy chủ Binance Futures; WS có thể được ghi đè khi chạy trong môi
-# trường kiểm thử hoặc khi cần kết nối tới một endpoint WebSocket khác.
+# BASE is the Binance Futures server; WS can be overridden when running in a test
+# environment or when connecting to a different WebSocket endpoint.
 BASE = 'https://fapi.binance.com'
 WS = os.getenv('BINANCE_WS_URL', 'wss://fstream.binance.com/market/stream?streams=' +
                 '/'.join(f'btcusdt@kline_{tf}' for tf in INTERVALS))
-# Ánh xạ tên loại dữ liệu nội bộ sang endpoint tương ứng của Binance. Candle
-# dùng endpoint klines, còn ratio/taker là các endpoint thống kê futures.
+# Map internal data-kind names to the matching Binance endpoints. Candles
+# use the klines endpoint, while ratio/taker are futures statistics endpoints.
 PATHS = {'candle':'/fapi/v1/klines','ratio':'/futures/data/globalLongShortAccountRatio','taker':'/futures/data/takerlongshortRatio',
          'top_ratio':'/futures/data/topLongShortPositionRatio','oi':'/futures/data/openInterestHist',
          'top_acct_ratio':'/futures/data/topLongShortAccountRatio','premium':'/fapi/v1/premiumIndexKlines',
@@ -30,14 +30,14 @@ PATHS = {'candle':'/fapi/v1/klines','ratio':'/futures/data/globalLongShortAccoun
 
 
 async def get(client, path, params):
-    # Binance có thể giới hạn tần suất hoặc tạm thời lỗi máy chủ. Hàm này gom
-    # toàn bộ chính sách retry để các luồng thu thập không phải tự lặp lại logic.
+    # Binance may rate-limit or have temporary server errors. This function gathers
+    # the whole retry policy so the collection loops do not repeat the logic.
     for attempt in range(6):
         try:
             response = await client.get(BASE + path, params=params)
             if response.status_code in (418, 429) or response.status_code >= 500:
-                # Ưu tiên Retry-After do máy chủ cung cấp; nếu thiếu thì dùng
-                # exponential backoff và giới hạn thời gian chờ tối đa 5 phút.
+                # Prefer the Retry-After provided by the server; if missing, use
+                # exponential backoff capped at a maximum wait of 5 minutes.
                 delay = min(float(response.headers.get('Retry-After', 2 ** attempt)), 300)
                 log.warning('REST %s; retry in %.1fs', response.status_code, delay)
                 await asyncio.sleep(delay + random.random())
@@ -45,28 +45,28 @@ async def get(client, path, params):
             response.raise_for_status()
             return response.json()
         except (httpx.TimeoutException, httpx.NetworkError):
-            # Lỗi timeout hoặc mạng thường có thể tự hồi phục, nên thử lại với
-            # thời gian chờ tăng dần. Lần thử cuối cùng được phép phát sinh lỗi.
+            # Timeouts or network errors often recover on their own, so retry with
+            # an increasing wait. The last attempt is allowed to raise the error.
             if attempt == 5:
                 raise
             await asyncio.sleep(2 ** attempt)
-    # Nhánh này chỉ xảy ra khi đã dùng hết số lần thử do các mã trạng thái lỗi.
+    # This branch only happens when all attempts were used up on error status codes.
     raise RuntimeError('Binance retry budget exceeded')
 
 
 async def fetch_range(client, sender, tf, kind, start, end, mode):
-    # Lấy dữ liệu trong khoảng [start, end), sau đó chuẩn hóa từng bản ghi và
-    # gửi vào Kafka. Binance giới hạn mỗi response tối đa 500 bản ghi nên phải
-    # chia khoảng thời gian thành nhiều trang liên tiếp.
+    # Fetch data in the range [start, end), then normalize each record and
+    # send it to Kafka. Binance limits each response to at most 500 records, so the
+    # time range must be split into consecutive pages.
     step = INTERVALS[tf]
-    # endTime của Binance là inclusive, trong khi khoảng thời gian nội bộ dùng
-    # [start, end). Metric chỉ xuất hiện sau khi nến bắt đầu nên cursor khác nhau.
+    # Binance endTime is inclusive, while the internal time range uses
+    # [start, end). Metrics only appear after the candle starts, so the cursors differ.
     cursor = start + step if kind in END_STAMPED_KINDS else start
     last = end if kind in END_STAMPED_KINDS else end - 1
     count = 0
     while cursor <= last:
-        # Trừ 1 mili-giây để page_end vẫn nằm trong giới hạn trang hiện tại khi
-        # endpoint được hiểu là inclusive.
+        # Subtract 1 millisecond so page_end stays within the current page limit when
+        # the endpoint is interpreted as inclusive.
         page_end = min(last, cursor + 500 * step - 1)
         params = {'symbol':'BTCUSDT', 'interval' if kind in KLINE_KINDS else 'period':tf,
                   'startTime':cursor, 'endTime':page_end, 'limit':500}
@@ -74,19 +74,19 @@ async def fetch_range(client, sender, tf, kind, start, end, mode):
         if not isinstance(rows, list):
             raise ValueError(f'unexpected Binance response: {rows}')
         if not rows:
-            # Không có dữ liệu vẫn phải tiến cursor để tránh lặp vô hạn ở trang
-            # rỗng, đồng thời tiếp tục tìm dữ liệu ở các trang sau.
+            # With no data the cursor must still advance to avoid an infinite loop on an
+            # empty page, while continuing to look for data on later pages.
             cursor = page_end + 1
             continue
         received = now_ms()
         for row in rows:
-            # Bỏ các bản ghi ngoài trang đang yêu cầu (nếu API trả dư) trước khi
-            # chuyển đổi, nhờ đó không phát sinh dữ liệu trùng hoặc ngoài phạm vi.
+            # Drop records outside the requested page (if the API returns extra) before
+            # conversion, so no duplicate or out-of-range data is produced.
             source_ts = int(row[0] if kind in KLINE_KINDS else row['timestamp'])
             if not cursor <= source_ts <= page_end:
                 continue
-            # candle và metric có định dạng JSON khác nhau, nhưng đều được đưa
-            # về cùng hợp đồng event trước khi validate và gửi vào Kafka.
+            # Candles and metrics have different JSON formats, but both are brought
+            # to the same event contract before validation and sending to Kafka.
             if kind == 'candle':
                 event = candle(tf, row, BASE + PATHS[kind], mode, received)
             elif kind == 'premium':
@@ -98,18 +98,18 @@ async def fetch_range(client, sender, tf, kind, start, end, mode):
             validate(event)
             sender.send(RAW, INSTRUMENT, event)
             count += 1
-        # Đẩy các record đã buffer trong trang hiện tại trước khi chuyển sang
-        # trang kế tiếp, giữ độ trễ và lượng bộ nhớ ở mức có thể kiểm soát.
+        # Flush the records buffered for the current page before moving to the next
+        # page, keeping latency and memory usage under control.
         sender.flush()
         cursor = page_end + 1
-        # Nghỉ ngắn để giảm nguy cơ chạm rate limit khi backfill nhiều trang.
+        # Short pause to reduce the risk of hitting the rate limit when backfilling many pages.
         await asyncio.sleep(0.15)
     return count
 
 
 async def fetch_funding(client, sender, start, end, mode):
-    # Funding rate được chốt mỗi 8h; endpoint không có tham số period và trả tối
-    # đa 1000 bản ghi. Mỗi bản ghi được gán vào kỳ 1h kết thúc tại giờ chốt.
+    # Funding rate is settled every 8h; the endpoint has no period parameter and returns at
+    # most 1000 records. Each record is assigned to the 1h period ending at the settlement hour.
     count, cursor = 0, start
     while cursor < end:
         rows = await get(client, PATHS['funding'], {'symbol':'BTCUSDT', 'startTime':cursor, 'endTime':end - 1, 'limit':1000})
@@ -135,9 +135,9 @@ async def fetch_funding(client, sender, start, end, mode):
 
 
 async def poll_loop(once=False):
-    # REST collector đảm nhiệm backfill ban đầu và recovery các khoảng dữ liệu
-    # còn thiếu. WebSocket không thay thế bước này vì có thể mất kết nối hoặc
-    # chỉ cung cấp candle đã đóng trong thời gian tiến trình đang chạy.
+    # The REST collector handles the initial backfill and recovery of missing data
+    # intervals. WebSocket does not replace this step because it can lose the connection or
+    # only provides closed candles while the process is running.
     sender = Sender()
     days = int(os.getenv('BACKFILL_DAYS','7'))
     if not 1 <= days <= 28:
@@ -147,23 +147,23 @@ async def poll_loop(once=False):
             first = True
             while True:
                 try:
-                    # Dùng thời gian máy chủ Binance để tránh lệch đồng hồ giữa
-                    # máy chạy pipeline và nguồn dữ liệu.
+                    # Use Binance server time to avoid clock skew between
+                    # the machine running the pipeline and the data source.
                     server = await get(client, '/fapi/v1/time', {})
                     server_now = int(server['serverTime'])
                     counts = {}
                     for tf, step in INTERVALS.items():
                         end = server_now // step * step
-                        # Không gọi endpoint metric với period không được Binance
-                        # hỗ trợ (đặc biệt là 1m).
+                        # Do not call the metric endpoint with a period Binance does not
+                        # support (especially 1m).
                         for kind in COLLECT_KINDS_BY_TIMEFRAME[tf]:
                             if first:
-                                # Lần chạy đầu lấy toàn bộ cửa sổ backfill, căn
-                                # start theo biên của timeframe hiện tại.
+                                # The first run fetches the whole backfill window, aligning
+                                # start to the boundary of the current timeframe.
                                 start = (server_now - days * 86400_000) // step * step
                             else:
-                                # Các lần sau chỉ lấy từ bản ghi mới nhất lùi
-                                # thêm hai nến để sửa các khoảng bị trễ hoặc hụt.
+                                # Later runs only fetch from the latest record, going back
+                                # two more candles to repair delayed or missing intervals.
                                 row = db.execute('SELECT max(period_start_ms) AS latest FROM observations WHERE timeframe=%s AND kind=%s', (tf,kind)).fetchone()
                                 latest = row['latest']
                                 start = max((server_now - days * 86400_000)//step*step,
@@ -177,32 +177,88 @@ async def poll_loop(once=False):
                     log.info('REST collection complete %s', counts)
                     first = False
                     if once:
-                        # Chế độ once phục vụ job backfill/test chạy một lần rồi
-                        # kết thúc thay vì giữ tiến trình polling liên tục.
+                        # once mode serves backfill/test jobs that run a single time and
+                        # then exit instead of keeping a continuous polling process.
                         return
                 except Exception as exc:
-                    # Ghi heartbeat lỗi để hệ thống giám sát biết collector đang
-                    # gặp sự cố; nếu là chế độ once thì giữ nguyên lỗi cho caller.
+                    # Write an error heartbeat so monitoring knows the collector
+                    # has a problem; in once mode keep the error for the caller.
                     heartbeat(db, 'collector-rest', {'state':'error','error':str(exc)})
                     log.exception('REST cycle failed; will retry')
                     if once:
                         raise
-                # Chu kỳ kế tiếp mặc định cách nhau 60 giây, có thể cấu hình qua
-                # POLL_SECONDS mà không cần sửa mã nguồn.
+                # The next cycle defaults to 60 seconds apart, configurable via
+                # POLL_SECONDS without changing the source code.
                 await asyncio.sleep(int(os.getenv('POLL_SECONDS','60')))
 
 
+# Inputs of the hourly signal, fetched again right after each hour closes instead of waiting for the next REST poll.
+CLOSE_KINDS = ('candle', 'premium', 'oi', 'top_acct_ratio', 'top_ratio', 'ratio')
+CLOSE_FETCH_S = (3, 8, 15, 30, 60)       # seconds after the hour; repeats are dropped as duplicates
+
+
+def next_close_fetch(now):
+    """Exchange time (ms) of the next post-close fetch."""
+    step = INTERVALS['1h']
+    hour = now // step * step
+    for offset in CLOSE_FETCH_S:
+        if hour + offset * 1000 > now:
+            return hour + offset * 1000
+    return hour + step + CLOSE_FETCH_S[0] * 1000
+
+
+async def fetch_hour_close(client, sender, hour):
+    """The last few 5m periods ending at the hour boundary, for every input of the signal."""
+    for kind in CLOSE_KINDS:
+        await fetch_range(client, sender, '5m', kind, hour - 4 * INTERVALS['5m'], hour, 'recovery')
+
+
+async def hour_close_loop():
+    sender = Sender()
+    async with httpx.AsyncClient(timeout=10, headers={'User-Agent':'btc-market-pipeline/1.0'}) as client:
+        while True:
+            try:
+                server_now = int((await get(client, '/fapi/v1/time', {}))['serverTime'])
+                target = next_close_fetch(server_now)
+                await asyncio.sleep((target - server_now) / 1000)
+                await fetch_hour_close(client, sender, target // INTERVALS['1h'] * INTERVALS['1h'])
+            except Exception:
+                log.exception('post-close fetch failed; the regular REST poll still covers it')
+                await asyncio.sleep(5)
+
+
+def ws_candle(message):
+    """Event for a closed candle of a WebSocket message; None for anything else. An invalid candle is logged and skipped:
+    raising would drop the connection and the other timeframes closing at the same moment."""
+    raw = message.get('data', message)
+    k = raw.get('k')
+    # The stream may contain many events; accept only BTCUSDT and the declared timeframes, and only closed candles
+    # (a candle still forming keeps changing).
+    if not k or raw.get('s') != 'BTCUSDT' or k.get('i') not in INTERVALS or not k['x']:
+        return None
+    try:
+        # Convert the WebSocket kline payload to the same row shape that the candle function uses for REST data.
+        row = [k['t'],k['o'],k['h'],k['l'],k['c'],k['v'],k['T'],k['q'],k['n'],k['V'],k['Q']]
+        event = candle(k['i'], row, WS, 'live')
+        event['raw'] = message
+        validate(event)
+    except (ValueError, KeyError, ArithmeticError) as exc:
+        log.warning('WebSocket candle %s %s skipped: %s', k.get('i'), k.get('t'), exc)
+        return None
+    return event
+
+
 async def websocket_loop():
-    # WebSocket cung cấp candle realtime với độ trễ thấp. Vòng lặp ngoài cùng
-    # giữ kết nối sống lâu dài và tự kết nối lại khi socket hoặc mạng bị lỗi.
+    # WebSocket provides low-latency realtime candles. The outermost loop
+    # keeps the connection alive long-term and reconnects when the socket or network fails.
     sender = Sender()
     attempt = 0
     with connect() as db:
         while True:
             try:
                 async with ws_connect(WS, ping_interval=20, ping_timeout=30, open_timeout=25) as sock:
-                    # Khi kết nối thành công, reset bộ đếm backoff vì các lỗi
-                    # về sau nên được tính lại từ đầu.
+                    # On a successful connection, reset the backoff counter since later errors
+                    # should be counted from scratch.
                     log.info('WebSocket connected: %s', WS)
                     heartbeat(db, 'collector-ws', {'state':'connected','url':WS})
                     attempt = 0
@@ -211,31 +267,20 @@ async def websocket_loop():
                         raw = json.loads(message)
                         event = raw.get('data',raw)
                         k = event.get('k')
-                        # Stream có thể chứa nhiều event; chỉ nhận đúng BTCUSDT
-                        # và các timeframe đã khai báo trong cấu hình nội bộ.
-                        if not k or event.get('s') != 'BTCUSDT' or k.get('i') not in INTERVALS:
-                            continue
-                        if time.monotonic() - last_heartbeat > 30:
-                            # Heartbeat định kỳ xác nhận socket vẫn nhận dữ liệu,
-                            # kể cả khi chưa có candle đóng mới.
+                        if k and time.monotonic() - last_heartbeat > 30:
+                            # A periodic heartbeat confirms the socket is still receiving data,
+                            # even when no new candle has closed.
                             heartbeat(db, 'collector-ws', {'state':'receiving','last_event_ms':event.get('E'), 'last_candle_closed':k['x']})
                             last_heartbeat = time.monotonic()
-                        if not k['x']:
-                            # Chỉ phát hành candle đã đóng; candle đang hình thành
-                            # sẽ còn thay đổi và dễ tạo dữ liệu không nhất quán.
+                        normalized = ws_candle(raw)
+                        if normalized is None:
                             continue
-                        # Chuyển payload kline của WebSocket về cùng dạng row mà
-                        # hàm candle dùng cho dữ liệu REST.
-                        row = [k['t'],k['o'],k['h'],k['l'],k['c'],k['v'],k['T'],k['q'],k['n'],k['V'],k['Q']]
-                        normalized = candle(k['i'],row,WS,'live')
-                        normalized['raw'] = raw
-                        validate(normalized)
                         sender.send(RAW, INSTRUMENT, normalized)
                         sender.flush()
                         log.info('WebSocket closed candle %s %s', k['i'], k['t'])
             except Exception as exc:
-                # Backoff tăng dần giúp tránh tạo bão kết nối khi Binance hoặc
-                # đường truyền đang tạm thời không khả dụng.
+                # Increasing backoff avoids a connection storm when Binance or
+                # the network is temporarily unavailable.
                 heartbeat(db, 'collector-ws', {'state':'disconnected','error':str(exc)})
                 log.exception('WebSocket reconnect')
                 await asyncio.sleep(min(60,2 ** min(attempt,6)) + random.random())
@@ -243,6 +288,6 @@ async def websocket_loop():
 
 
 async def run():
-    # Hai collector chạy song song: REST đảm bảo tính đầy đủ của dữ liệu, còn
-    # WebSocket đảm bảo dữ liệu mới được nhận gần như ngay khi candle đóng.
-    await asyncio.gather(poll_loop(), websocket_loop())
+    # The two collectors run in parallel: REST ensures data completeness, while
+    # WebSocket ensures new data is received almost as soon as a candle closes.
+    await asyncio.gather(poll_loop(), websocket_loop(), hour_close_loop())

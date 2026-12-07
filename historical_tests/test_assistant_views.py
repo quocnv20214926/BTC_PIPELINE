@@ -22,17 +22,17 @@ class Views(unittest.TestCase):
         s = c.get("/api/signals?limit=3").json()
         self.assertEqual(len(s), 1); s = s[0]
         self.assertEqual(s["side"], "LONG"); self.assertEqual(s["tp"], 101210.0); self.assertEqual(s["sl"], 98810.0)
-        # lệnh đã đóng: vốn lúc vào = 1.05 / (1 + 0.01 x 0.93) = 1.04033; rủi ro 1% x 10000 = 104.03 USD; SL cách 1.2%
-        # => danh nghĩa 8669.4 USD => 0.08669 BTC tại giá vào 100010
+        # closed trade: equity at entry = 1.05 / (1 + 0.01 x 0.93) = 1.04033; risk 1% x 10000 = 104.03 USD; SL is 1.2% away
+        # => notional 8669.4 USD => 0.08669 BTC at the entry price 100010
         self.assertAlmostEqual(s["notional_usd"], 8669.4, delta=1.0); self.assertAlmostEqual(s["volume_btc"], 0.08668, places=4)
-        self.assertAlmostEqual(s["position_pct_equity"], 100 * 0.01 / 0.012, places=1)   # vị thế / vốn = rủi ro / b
+        self.assertAlmostEqual(s["position_pct_equity"], 100 * 0.01 / 0.012, places=1)   # position / equity = risk / b
         self.assertTrue(s["why"]); self.assertEqual(s["why_mode"], "template"); self.assertTrue(s["features"])
 
     def test_overview(self):
         c, _ = mk()
         o = c.get("/api/overview").json()
         self.assertEqual(o["equity"], 1.05); self.assertEqual(o["account_usdt"], 10000)
-        self.assertEqual(o["open_exposure_pct"], 0.0)       # lệnh duy nhất đã đóng
+        self.assertEqual(o["open_exposure_pct"], 0.0)       # the only trade is closed
         self.assertIsNotNone(o["price"]); self.assertEqual(o["trades_total"], 1)
 
     def test_open_exposure_sums_open_positions(self):
@@ -55,7 +55,7 @@ class Views(unittest.TestCase):
         t0 = TR["hour_open_ms"] // H * H
         r = c.get(f"/api/candles?tf=1h&from={t0 - 5 * H}&to={t0}").json()
         self.assertEqual(r["tf"], "1h"); self.assertEqual(len(r["candles"]), 6)
-        self.assertEqual(r["candles"][0]["time"], (t0 - 5 * H) // 1000)           # giây, theo chuẩn thư viện biểu đồ
+        self.assertEqual(r["candles"][0]["time"], (t0 - 5 * H) // 1000)           # seconds, per the charting library convention
         self.assertEqual(set(r["candles"][0]), {"time", "open", "high", "low", "close"})
         self.assertEqual(c.get(f"/api/candles?tf=7m&from=0&to=1").status_code, 400)
         self.assertEqual(c.get(f"/api/candles?tf=1h&from=10&to=5").status_code, 400)

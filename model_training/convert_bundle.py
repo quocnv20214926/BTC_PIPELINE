@@ -1,9 +1,9 @@
-"""Chuyển bundle joblib (pickle) sang định dạng zip không pickle, rồi KIỂM TRA dự báo giống hệt trước khi giữ.
+"""Convert a joblib (pickle) bundle to the pickle-free zip format, then VERIFY the predictions are identical before keeping it.
 
-    python model_training/convert_bundle.py                       # models_final.joblib -> models_final.zip (cùng thư mục)
+    python model_training/convert_bundle.py                       # models_final.joblib -> models_final.zip (same directory)
     python model_training/convert_bundle.py --src X.joblib --dst Y.zip
 
-Không xoá / sửa file nguồn. Chỉ nạp file joblib do chính mình tạo (joblib = pickle).
+Does not delete / modify the source file. Only load joblib files you created yourself (joblib = pickle).
 """
 
 from __future__ import annotations
@@ -36,9 +36,9 @@ def convert(src: Path, dst: Path, log=print) -> Path:
     same_hist = a["history"].reset_index(drop=True).equals(b["history"].reset_index(drop=True))
     if err > 0 or not same_hist or a["config"] != b["config"]:
         dst.unlink(missing_ok=True)
-        raise RuntimeError(f"bundle zip khác bản gốc (sai số dự báo {err:.2e}, lịch sử trùng {same_hist}) - đã xoá {dst}")
+        raise RuntimeError(f"zip bundle differs from the original (prediction error {err:.2e}, history identical {same_hist}) - deleted {dst}")
     log(f"{src.name} ({src.stat().st_size / 1e6:.1f} MB) -> {dst.name} ({dst.stat().st_size / 1e6:.1f} MB); "
-        f"dự báo giống hệt trên {n} hàng ngẫu nhiên; lịch sử {len(b['history'])} giờ; quý {b['trained_quarter']}")
+        f"predictions identical on {n} random rows; history {len(b['history'])} hours; quarter {b['trained_quarter']}")
     return dst
 
 

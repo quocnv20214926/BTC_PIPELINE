@@ -1,4 +1,4 @@
-"""Dữ liệu cho đồ thị: nến 1h (file 5m + DB), lệnh backtest/paper, đường PnL, drawdown, R/DD."""
+"""Chart data: 1h candles (5m file + DB), backtest/paper trades, PnL curve, drawdown, R/DD."""
 from __future__ import annotations
 
 import csv
@@ -8,7 +8,9 @@ from pathlib import Path
 H = 3_600_000
 DAY = 24 * H
 MAX_CANDLES = 240
-RESULT_MAP = {"hết giờ": "TIMEOUT", "het gio": "TIMEOUT"}
+# The backtest CSVs in artifacts/ store the timeout result as a legacy Vietnamese label (the persisted value is kept unchanged;
+# it is written with unicode escapes here so the source stays English). It is mapped to the English status TIMEOUT.
+RESULT_MAP = {"h\u1ebft gi\u1edd": "TIMEOUT", "timeout": "TIMEOUT"}
 
 
 TF_MS = {"5m": 300_000, "15m": 900_000, "1h": H, "4h": 4 * H, "1d": DAY}
@@ -16,7 +18,7 @@ MAX_REQ_CANDLES = 3000
 
 
 def pick_tf(days: float, max_candles: int = 700) -> str:
-    """Khung nhỏ nhất mà cả vùng xem vẫn ≤ max_candles nến."""
+    """Smallest timeframe for which the whole viewed range still fits within max_candles candles."""
     for name, ms in TF_MS.items():
         if days * DAY / ms <= max_candles:
             return name
@@ -24,7 +26,7 @@ def pick_tf(days: float, max_candles: int = 700) -> str:
 
 
 def trade_levels(t: dict) -> dict:
-    """Thêm tp/sl (giá) cho lệnh. Có sẵn thì giữ; backtest thì suy từ giá thoát (TP = SL đối xứng quanh giá vào)."""
+    """Add tp/sl (prices) to a trade. Keep them if present; for backtests derive them from the exit price (TP = SL, symmetric around the entry)."""
     out = dict(t)
     if out.get("tp") is not None and out.get("sl") is not None:
         return out
@@ -56,17 +58,17 @@ def curve_stats(trades: list[dict]) -> dict:
         if dd > max_dd:
             max_dd, dd_from, dd_to = dd, peak_t, t["exit_ms"]
         pts.append([t["exit_ms"], round(cum, 4)]); dds.append([t["exit_ms"], round(dd, 4)])
-        rdd.append([t["exit_ms"], round(cum / max_dd, 4) if max_dd >= 1.0 else 0.0])   # dưới 1R sụt giảm: tỉ số chưa có nghĩa
+        rdd.append([t["exit_ms"], round(cum / max_dd, 4) if max_dd >= 1.0 else 0.0])   # below 1R of drawdown the ratio is not meaningful yet
     n = len(ts)
-    stats = {"so_lenh": n, "thang": wins, "ti_le_thang_pct": round(100 * wins / n, 1) if n else 0.0,
-             "tong_R": round(cum, 2), "R_moi_lenh": round(cum / n, 3) if n else 0.0,
-             "sut_giam_toi_da_R": round(max_dd, 2), "R_tren_DD": round(cum / max_dd, 2) if max_dd > 0 else None}
+    stats = {"n_trades": n, "wins": wins, "win_rate_pct": round(100 * wins / n, 1) if n else 0.0,
+             "total_r": round(cum, 2), "r_per_trade": round(cum / n, 3) if n else 0.0,
+             "max_drawdown_r": round(max_dd, 2), "r_over_dd": round(cum / max_dd, 2) if max_dd > 0 else None}
     return {"points": pts, "dd": dds, "rdd": rdd, "max_dd": round(max_dd, 4), "stats": stats,
             "dd_from_ms": dd_from, "dd_to_ms": dd_to}
 
 
 def equity_stats(trades: list[dict], risk: float = 0.01) -> dict:
-    """Vốn lãi kép: mỗi lệnh rủi ro `risk` x vốn lúc VÀO lệnh, nên 1R = `risk` vốn. Trả % tài khoản."""
+    """Compounded equity: each trade risks `risk` x the equity at ENTRY, so 1R = `risk` of equity. Returns % of account."""
     ts = [t for t in trades if t.get("exit_ms") is not None and t.get("R") is not None]
     ev = sorted([(t["entry_ms"], 0, i) for i, t in enumerate(ts)] + [(t["exit_ms"], 1, i) for i, t in enumerate(ts)],
                 key=lambda x: (x[0], -x[1]))
@@ -90,9 +92,9 @@ def equity_stats(trades: list[dict], risk: float = 0.01) -> dict:
         pts.append([t, round(ret, 4)]); dds.append([t, round(dd, 4)])
         rdd.append([t, round(ret / max_dd, 4) if max_dd >= 1.0 else 0.0])
     n, ret = len(pnl), 100 * (eq - 1)
-    stats = {"so_lenh": n, "thang": wins, "ti_le_thang_pct": round(100 * wins / n, 1) if n else 0.0,
-             "loi_nhuan_pct": round(ret, 2), "pct_moi_lenh": round(sum(pnl) / n, 3) if n else 0.0,
-             "sut_giam_toi_da_pct": round(max_dd, 2), "loi_nhuan_tren_DD": round(ret / max_dd, 2) if max_dd > 0 else None}
+    stats = {"n_trades": n, "wins": wins, "win_rate_pct": round(100 * wins / n, 1) if n else 0.0,
+             "return_pct": round(ret, 2), "pct_per_trade": round(sum(pnl) / n, 3) if n else 0.0,
+             "max_drawdown_pct": round(max_dd, 2), "return_over_dd": round(ret / max_dd, 2) if max_dd > 0 else None}
     return {"points": pts, "dd": dds, "rdd": rdd, "max_dd_pct": round(max_dd, 4), "stats": stats, "dd_from_ms": dd_from, "dd_to_ms": dd_to}
 
 
@@ -101,7 +103,7 @@ def _ms(s: str) -> int:
 
 
 def load_backtest(artifacts_dir: Path) -> list[dict]:
-    """Backtest đóng băng + giai đoạn gần đây (ngoài mẫu) ghép lại thành một chuỗi lệnh."""
+    """The frozen backtest + the recent (out-of-sample) period, merged into one sequence of trades."""
     out, seen = [], set()
     for p in (Path(artifacts_dir) / "backtest_trades.csv", Path(artifacts_dir) / "recent" / "trades.csv"):
         if not p.exists():
@@ -141,7 +143,7 @@ def _agg(t, o, h, l, c, step: int) -> list:
 
 
 class CandleSource:
-    """Nến mọi khung: file 5m lịch sử (đọc một lần, giữ bằng numpy) + nến 1m trong DB cho phần mới hơn file."""
+    """Candles for every timeframe: the historical 5m file (read once, held in numpy) + 1m candles in the DB for the part newer than the file."""
 
     TAIL_TTL = 20.0
 
@@ -161,7 +163,7 @@ class CandleSource:
                     need = max(it, io, ih, il, ic)
                     for r in rd:
                         if len(r) <= need:
-                            continue                      # dòng trống / cụt
+                            continue                      # blank / truncated row
                         try:
                             rows.append((int(r[it]), float(r[io]), float(r[ih]), float(r[il]), float(r[ic])))
                         except ValueError:
@@ -169,7 +171,7 @@ class CandleSource:
         a = np.array(rows, dtype=float).reshape(-1, 5)
         a = a[np.argsort(a[:, 0], kind="stable")]
         if len(a):
-            a = a[np.r_[True, a[1:, 0] != a[:-1, 0]]]      # bỏ trùng thời gian
+            a = a[np.r_[True, a[1:, 0] != a[:-1, 0]]]      # drop duplicate timestamps
         self._a = a
 
     def _tail_rows(self, since_ms: int) -> list:
@@ -182,7 +184,7 @@ class CandleSource:
         return self._tail[2]
 
     def _base(self):
-        """(t, o, h, l, c) numpy: CSV + phần DB mới hơn CSV."""
+        """(t, o, h, l, c) numpy arrays: CSV + the DB part newer than the CSV."""
         import numpy as np
         if self._a is None:
             self._load()
@@ -201,7 +203,7 @@ class CandleSource:
     def range(self, tf: str, from_ms: int, to_ms: int, limit: int = MAX_REQ_CANDLES) -> list:
         import numpy as np
         if tf not in TF_MS:
-            raise ValueError("tf phải là 5m | 15m | 1h | 4h | 1d")
+            raise ValueError("tf must be 5m | 15m | 1h | 4h | 1d")
         step = TF_MS[tf]
         t, o, h, l, c = self._base()
         lo = np.searchsorted(t, int(from_ms) // step * step, "left")
@@ -214,6 +216,6 @@ class CandleSource:
 
 
 def build_view(trades: list[dict], start_ms: int, end_ms: int, risk: float = 0.01) -> dict:
-    """Lệnh trong cửa sổ (kèm tp/sl) + đường PnL/DD/R-DD. Nến lấy riêng qua CandleSource.range."""
+    """Trades in the window (with tp/sl) + the PnL/DD/R-DD curves. Candles are fetched separately via CandleSource.range."""
     sel = [trade_levels(t) for t in trades if start_ms <= t["entry_ms"] <= end_ms]
     return {"trades": sel, "curve": {**curve_stats(sel), "pct": equity_stats(sel, risk)}, "from_ms": start_ms, "to_ms": end_ms}

@@ -1,18 +1,18 @@
-"""Hai model deep learning thay cho XGBoost trong chiến lược H1 (touch + Direction): TabM và LSTM.
+"""Two deep learning models replacing XGBoost in the H1 strategy (touch + Direction): TabM and LSTM.
 
-Cả hai dùng ĐÚNG dữ liệu, feature, nhãn, fold walk-forward, trọng số thời gian (touch), hiệu chỉnh nhiệt độ (touch) và
-dừng sớm trên tập es như XGBoost (strategy_h1.fit_fold), để so sánh công bằng. Chọn bằng StrategyConfig.model_kind.
+Both use EXACTLY the same data, features, labels, walk-forward folds, time weights (touch), temperature calibration (touch) and
+early stopping on the es set as XGBoost (strategy_h1.fit_fold), for a fair comparison. Selected via StrategyConfig.model_kind.
 
-TabM (Gorishniy và cộng sự, ICLR 2025, "TabM: Advancing Tabular Deep Learning with Parameter-Efficient Ensembling"):
-  MLP + BatchEnsemble. Mỗi lớp tuyến tính có W dùng chung và vector r_i, s_i, b_i riêng của thành viên i:
-  y_i = ((x_i * r_i) @ W) * s_i + b_i. k thành viên train đồng thời (loss = TB cross-entropy từng thành viên),
-  dự báo = TB xác suất. Đầu vào: feature của nến t (giống XGBoost).
-LSTM: đầu vào là chuỗi feature của seq_len nến gần nhất (t - seq_len + 1 .. t), chỉ dùng các nến quá khứ đã biết lúc t;
-  nến thiếu (đầu dữ liệu / chỗ gap) = 0 và kênh cờ = 0. LSTM nhiều lớp -> trạng thái cuối -> lớp tuyến tính.
+TabM (Gorishniy et al., ICLR 2025, "TabM: Advancing Tabular Deep Learning with Parameter-Efficient Ensembling"):
+  MLP + BatchEnsemble. Each linear layer has a shared W and per-member vectors r_i, s_i, b_i for member i:
+  y_i = ((x_i * r_i) @ W) * s_i + b_i. k members train simultaneously (loss = mean cross-entropy over members),
+  prediction = mean probability. Input: features of candle t (same as XGBoost).
+LSTM: the input is the sequence of features of the last seq_len candles (t - seq_len + 1 .. t), using only past candles known at t;
+  missing candles (start of data / gaps) = 0 and the flag channel = 0. Multi-layer LSTM -> last state -> linear layer.
 
-Tiền xử lý (chỉ học trên tập train của fold): NaN / inf -> trung vị + cột cờ thiếu, QuantileTransformer về phân phối
-chuẩn, cắt ±5. Loss cross-entropy (touch: 2 lớp, Direction: số lớp của nhãn), có trọng số mẫu.
-Dừng sớm theo log-loss của dự báo trên tập es, giữ trọng số của epoch tốt nhất.
+Preprocessing (learned only on the fold's train set): NaN / inf -> median + missing-flag columns, QuantileTransformer to a
+normal distribution, clip ±5. Cross-entropy loss (touch: 2 classes, Direction: number of label classes), with sample weights.
+Early stopping on the log-loss of predictions on the es set, keeping the weights of the best epoch.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ H_NS = 3600 * 10**9
 
 @dataclass
 class TabMParams:
-    k: int = 16                 # số thành viên BatchEnsemble
+    k: int = 16                 # number of BatchEnsemble members
     width: int = 256
     depth: int = 3
     dropout: float = 0.15
@@ -41,28 +41,28 @@ class TabMParams:
 
 @dataclass
 class LSTMParams:
-    seq_len: int = 24           # số nến H1 của chuỗi đầu vào
+    seq_len: int = 24           # number of H1 candles in the input sequence
     hidden: int = 64
     layers: int = 2
     dropout: float = 0.2
-    in_proj: int = 64           # lớp tuyến tính nén feature trước LSTM (0 = không)
+    in_proj: int = 64           # linear layer compressing features before the LSTM (0 = none)
     lr: float = 1e-3
     weight_decay: float = 1e-4
     batch_size: int = 512
     max_epochs: int = 60
-    patience: int = 8            # tính theo epoch
-    # --- chống dừng sớm ở epoch 1-2 / giảm phương sai (mặc định = tắt, giữ đúng hành vi cũ) ---
-    eval_per_epoch: int = 1      # số lần đo es mỗi epoch (dừng sớm mịn hơn)
-    lr_schedule: str = "none"    # none | cosine (warmup tuyến tính rồi cosine về 5% lr)
-    warmup_frac: float = 0.05    # phần tổng số bước dùng để warmup (cosine)
+    patience: int = 8            # measured in epochs
+    # --- guard against stopping too early at epoch 1-2 / variance reduction (default = off, keeps the old behaviour exactly) ---
+    eval_per_epoch: int = 1      # number of es evaluations per epoch (finer early stopping)
+    lr_schedule: str = "none"    # none | cosine (linear warmup then cosine down to 5% lr)
+    warmup_frac: float = 0.05    # fraction of total steps used for warmup (cosine)
     label_smoothing: float = 0.0
-    ema: float = 0.0             # trung bình động trọng số (vd 0.999); đo es và lưu bằng trọng số EMA
-    input_noise: float = 0.0     # nhiễu Gauss thêm vào feature (đã chuẩn hoá) khi train
-    input_dropout: float = 0.0   # xác suất đặt 1 feature = 0 (= trung vị) khi train
-    n_models: int = 1            # bagging: số model / seed (seed + 7919 * j), dự báo = TB
+    ema: float = 0.0             # moving average of weights (e.g. 0.999); es is measured and saved with the EMA weights
+    input_noise: float = 0.0     # Gaussian noise added to the (normalised) features during training
+    input_dropout: float = 0.0   # probability of setting a feature = 0 (= median) during training
+    n_models: int = 1            # bagging: number of models / seeds (seed + 7919 * j), prediction = mean
 
 
-# các trường mới: bỏ khỏi khoá cache khi để mặc định -> cache cũ vẫn dùng được
+# new fields: dropped from the cache key when left at the default -> old caches remain usable
 _NEW_DEFAULTS = {"eval_per_epoch": 1, "lr_schedule": "none", "warmup_frac": 0.05, "label_smoothing": 0.0, "ema": 0.0,
                  "input_noise": 0.0, "input_dropout": 0.0, "n_models": 1}
 
@@ -73,7 +73,7 @@ def make_params(kind: str, over: dict | None = None):
 
 
 class Prep:
-    """NaN -> trung vị + cờ thiếu, QuantileTransformer (chuẩn), cắt ±5. Học trên các hàng train."""
+    """NaN -> median + missing flag, QuantileTransformer (normal), clip ±5. Fitted on the train rows."""
 
     def fit(self, X: np.ndarray):
         from sklearn.preprocessing import QuantileTransformer
@@ -93,7 +93,7 @@ class Prep:
 
 
 def prep_to_arrays(prep: "Prep") -> dict:
-    """Prep -> các mảng numpy thuần (để lưu không cần pickle). Dựng lại bằng prep_from_arrays cho kết quả giống hệt."""
+    """Prep -> plain numpy arrays (to save without pickle). Rebuilt with prep_from_arrays giving identical results."""
     qt = prep.qt
     return {"med": np.asarray(prep.med, np.float64), "nan_cols": np.asarray(prep.nan_cols, np.int64),
             "quantiles": np.asarray(qt.quantiles_, np.float64), "references": np.asarray(qt.references_, np.float64),
@@ -153,7 +153,7 @@ def _build_net(kind: str, d_in: int, n_out: int, p):
     class LSTMNet(nn.Module):
         def __init__(self):
             super().__init__()
-            d = d_in + 1                                   # + kênh cờ "nến có dữ liệu"
+            d = d_in + 1                                   # + flag channel "candles with data"
             self.proj = nn.Sequential(nn.Linear(d, p.in_proj), nn.GELU()) if p.in_proj else nn.Identity()
             self.lstm = nn.LSTM(p.in_proj or d, p.hidden, num_layers=p.layers, batch_first=True,
                                 dropout=p.dropout if p.layers > 1 else 0.0)
@@ -167,8 +167,8 @@ def _build_net(kind: str, d_in: int, n_out: int, p):
 
 
 class NNClassifier:
-    """fit(Z, ts_ns, tr, y_tr, es, y_es, w_tr) trên ma trận đã tiền xử lý Z của MỌI hàng (theo thời gian);
-    predict_proba(idx) -> (n, C). TabM dùng hàng idx; LSTM dùng chuỗi seq_len hàng kết thúc ở idx."""
+    """fit(Z, ts_ns, tr, y_tr, es, y_es, w_tr) on the preprocessed matrix Z of ALL rows (in time order);
+    predict_proba(idx) -> (n, C). TabM uses row idx; LSTM uses the sequence of seq_len rows ending at idx."""
 
     def __init__(self, kind: str, params, n_classes: int, seed: int, device: str = "auto", threads: int = 4):
         self.kind, self.p, self.C, self.seed = kind, params, n_classes, seed
@@ -188,7 +188,7 @@ class NNClassifier:
         J = idx[:, None] + np.arange(-L + 1, 1)[None, :]
         Jc = np.clip(J, 0, None)
         ok = (J >= 0) & (self.ts[idx][:, None] - self.ts[Jc] <= (L - 1) * H_NS)
-        if keep_last is not None and keep_last < L:                   # chẩn đoán: che các nến cũ hơn keep_last nến cuối
+        if keep_last is not None and keep_last < L:                   # diagnostic: mask candles older than the last keep_last candles
             ok[:, :L - keep_last] = False
         Jt = torch.as_tensor(Jc, device=self.dev)
         okt = torch.as_tensor(ok, device=self.dev, dtype=torch.float32).unsqueeze(-1)
@@ -199,7 +199,7 @@ class NNClassifier:
         import math
         torch, nn = _torch()
         p = self.p
-        g = lambda k, d: getattr(p, k, d)                                  # noqa: E731  (TabMParams không có trường mới)
+        g = lambda k, d: getattr(p, k, d)                                  # noqa: E731  (TabMParams has no new fields)
         torch.manual_seed(self.seed)
         torch.set_num_threads(self.threads)
         rng = np.random.default_rng(self.seed)
@@ -216,7 +216,7 @@ class NNClassifier:
         ce = nn.CrossEntropyLoss(reduction="none", label_smoothing=g("label_smoothing", 0.0))
         steps_ep = math.ceil(len(tr) / p.batch_size)
         n_eval = max(1, int(g("eval_per_epoch", 1)))
-        eval_at = {round(steps_ep * (e + 1) / n_eval) for e in range(n_eval)}   # bước (trong epoch) đo es
+        eval_at = {round(steps_ep * (e + 1) / n_eval) for e in range(n_eval)}   # steps (within an epoch) at which es is measured
         sched = None
         if g("lr_schedule", "none") == "cosine":
             total, warm = steps_ep * p.max_epochs, max(1, int(g("warmup_frac", 0.05) * steps_ep * p.max_epochs))
@@ -235,7 +235,7 @@ class NNClassifier:
             for step, i in enumerate(range(0, len(tr), p.batch_size), start=1):
                 b = perm[i:i + p.batch_size]
                 x = self._batch(tr[b])
-                if noise > 0 or idrop > 0:                                  # tăng cường dữ liệu: chỉ trên feature
+                if noise > 0 or idrop > 0:                                  # data augmentation: on features only
                     f = x[..., :-1] if self.kind == "lstm" else x
                     if noise > 0:
                         f = f + noise * torch.randn_like(f) * (x[..., -1:] if self.kind == "lstm" else 1.0)
@@ -259,7 +259,7 @@ class NNClassifier:
                 tot, seen = tot + loss.detach() * len(b), seen + len(b)
                 if step not in eval_at:
                     continue
-                self.train_history.append(float(tot) / max(seen, 1))     # loss train TB từ lần đo trước (có dropout)
+                self.train_history.append(float(tot) / max(seen, 1))     # mean train loss since the previous evaluation (with dropout)
                 tot, seen = torch.zeros((), device=self.dev), 0
                 raw = self.net
                 if ema_net is not None:
@@ -283,15 +283,15 @@ class NNClassifier:
             if stop:
                 break
         self.net.load_state_dict(best_state)
-        self.best_epoch = (int(np.argmin(self.history)) + 1) / n_eval        # số epoch (có thể lẻ) tại điểm tốt nhất
+        self.best_epoch = (int(np.argmin(self.history)) + 1) / n_eval        # number of epochs (possibly fractional) at the best point
         if n_eval == 1:
             self.best_epoch = int(self.best_epoch)
         self.best_logloss = best
         return self
 
     def predict_proba(self, idx, Z: np.ndarray | None = None, keep_last: int | None = None) -> np.ndarray:
-        """Z: ma trận đã tiền xử lý thay cho ma trận lúc fit (chẩn đoán, ví dụ hoán vị feature);
-        keep_last: LSTM chỉ thấy keep_last nến cuối của chuỗi."""
+        """Z: preprocessed matrix replacing the one used at fit (diagnostic, e.g. feature permutation);
+        keep_last: the LSTM only sees the last keep_last candles of the sequence."""
         torch, _ = _torch()
         idx = np.asarray(idx, np.int64)
         old = self.Zt
@@ -310,14 +310,14 @@ class NNClassifier:
 
 
 def fit_fold_nn(D, sp: dict, cfg, seed: int) -> dict:
-    """Như strategy_h1.fit_fold nhưng model = cfg.model_kind (tabm | lstm). Trả về p_touch / p_up / p_dtouch trên cửa sổ."""
+    """Like strategy_h1.fit_fold but with model = cfg.model_kind (tabm | lstm). Returns p_touch / p_up / p_dtouch on the window."""
     kind = cfg.model_kind
     p = make_params(kind, cfg.nn_params)
     ds, tc = D.ds, cfg.touch_cfg()
     tr, es, cal, win = sp["train"], sp["es"], sp["cal"], sp["window"]
     ts = ds.timestamp_ns
     kw = dict(device=cfg.nn_device, threads=cfg.nn_threads)
-    # touch: nhị phân, trọng số thời gian, hiệu chỉnh nhiệt độ trên cal (giống XGBoost)
+    # touch: binary, time weights, temperature calibration on cal (same as XGBoost)
     y = ds.labels["y_touch"].astype(np.int64)
     Zt = Prep().fit(ds.x[tr]).transform(ds.x)
     w = mv2._time_weights(ds, tr, int(ts[tr].max()), tc)
@@ -333,14 +333,14 @@ def fit_fold_nn(D, sp: dict, cfg, seed: int) -> dict:
 
 
 def scores(pr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(p_up, p_dtouch) từ xác suất lớp, giống strategy_h1.direction_proba."""
+    """(p_up, p_dtouch) from class probabilities, same as strategy_h1.direction_proba."""
     if pr.shape[1] == 3:
         return 0.5 + 0.5 * (pr[:, 1] - pr[:, 2]), 1.0 - pr[:, 0]
     return pr[:, 1], np.full(len(pr), np.nan)
 
 
 def fit_direction_nn(D, sp: dict, cfg, seed: int, kind: str | None = None):
-    """Direction (nhãn cfg.direction_label, không trọng số - giống XGBoost) bằng model kind (mặc định cfg.model_kind)."""
+    """Direction (label cfg.direction_label, unweighted - same as XGBoost) with model `kind` (default cfg.model_kind)."""
     import strategy_h1 as st
     kind = kind or cfg.model_kind
     p = make_params(kind, cfg.nn_params)
@@ -349,7 +349,7 @@ def fit_direction_nn(D, sp: dict, cfg, seed: int, kind: str | None = None):
     prep = Prep().fit(D.xd[tr])
     Z = prep.transform(D.xd)
     members = []
-    for j in range(max(1, int(getattr(p, "n_models", 1)))):              # j = 0: đúng model 1-seed như trước
+    for j in range(max(1, int(getattr(p, "n_models", 1)))):              # j = 0: exactly the 1-seed model as before
         dm = NNClassifier(kind, p, int(y3.max()) + 1, seed + 7919 * j, device=cfg.nn_device, threads=cfg.nn_threads)
         dm.fit(Z, ds.timestamp_ns, tr, y3[tr], es, y3[es])
         dm.prep = prep
@@ -358,7 +358,7 @@ def fit_direction_nn(D, sp: dict, cfg, seed: int, kind: str | None = None):
 
 
 class Bag:
-    """Bagging nhiều NNClassifier cùng dữ liệu, khác seed: xác suất = TB các thành viên. API như NNClassifier."""
+    """Bagging of several NNClassifiers on the same data with different seeds: probability = mean over members. Same API as NNClassifier."""
 
     def __init__(self, members: list):
         self.members, self.kind, self.prep = members, members[0].kind, members[0].prep
@@ -370,15 +370,15 @@ class Bag:
 
 
 # --------------------------------------------------------------------------- #
-# Xuất ONNX / dự báo bằng onnxruntime (container live không cần torch)
+# ONNX export / prediction with onnxruntime (the live container does not need torch)
 # --------------------------------------------------------------------------- #
 ONNX_OPSET = 17
 _SESSIONS: dict = {}
 
 
 def export_model(m) -> dict:
-    """Model đã train -> dict {kind, params, n_classes, prep (sklearn), onnx (bytes)}; dùng với predict_model.
-    Đồ thị ONNX nhận đầu vào đã tiền xử lý (TabM: (B, d); LSTM: (B, L, d+1)) và trả về logits (B, k, C).
+    """Trained model -> dict {kind, params, n_classes, prep (sklearn), onnx (bytes)}; used with predict_model.
+    The ONNX graph takes preprocessed input (TabM: (B, d); LSTM: (B, L, d+1)) and returns logits (B, k, C).
     Bag -> {"kind": "bag", "members": [...]}."""
     import io
     if isinstance(m, Bag):
@@ -405,7 +405,7 @@ def _session(m: dict):
 
 
 def sequences(Z: np.ndarray, ts_ns: np.ndarray, idx: np.ndarray, L: int) -> np.ndarray:
-    """Chuỗi (n, L, d+1) kết thúc ở các hàng idx, giống NNClassifier._batch."""
+    """Sequences (n, L, d+1) ending at rows idx, same as NNClassifier._batch."""
     ts_ns = np.asarray(ts_ns, np.int64)
     J = idx[:, None] + np.arange(-L + 1, 1)[None, :]
     Jc = np.clip(J, 0, None)
@@ -420,8 +420,8 @@ def _softmax(z):
 
 
 def predict_model(m: dict, X: np.ndarray, ts_ns: np.ndarray, idx=None) -> np.ndarray:
-    """Xác suất lớp (onnxruntime) cho các hàng idx (mặc định mọi hàng) của ma trận feature thô X (theo thời gian).
-    LSTM: hàng nào có ít hơn seq_len hàng trước trong X sẽ thiếu đầu chuỗi -> chỉ dùng cho hàng cuối của X."""
+    """Class probabilities (onnxruntime) for rows idx (default all rows) of the raw feature matrix X (in time order).
+    LSTM: a row with fewer than seq_len preceding rows in X lacks the start of its sequence -> only use it for the last row of X."""
     if m["kind"] == "bag":
         return np.mean([predict_model(x, X, ts_ns, idx) for x in m["members"]], axis=0)
     Z = m["prep"].transform(X)
@@ -436,7 +436,7 @@ def predict_model(m: dict, X: np.ndarray, ts_ns: np.ndarray, idx=None) -> np.nda
 
 
 def history_rows(bundle_models: list) -> int:
-    """Số hàng feature live cần để dự báo hàng cuối (seq_len lớn nhất của các model LSTM)."""
+    """Number of live feature rows needed to predict the last row (largest seq_len among the LSTM models)."""
     L = 1
     for m in bundle_models:
         for nm in m.get("nn", {}).values():

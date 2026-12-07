@@ -1,10 +1,10 @@
-<title>BTC H1 Nhật Ký Lệnh</title>
-<meta name="description" content="Kết quả công khai của chiến lược BTCUSDT H1: lệnh đang mở, lịch sử lệnh, lợi nhuận và sụt giảm theo % tài khoản.">
+<title>BTC H1 Trade Log</title>
+<meta name="description" content="Public results of the BTCUSDT H1 strategy: open trades, trade history, profit and drawdown as % of account.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Be+Vietnam+Pro:wght@400;500;600&family=Roboto+Mono:wght@400;500&display=swap">
 <style>
-/* Bố cục: sổ lệnh một cột. Dải trạng thái -> số liệu chính -> đường vốn + sụt giảm -> lệnh mở / theo tháng -> sổ lệnh đầy đủ -> nhật ký tín hiệu -> backtest tham khảo -> cách hoạt động & kiểm chứng */
+/* Layout: single-column trade log. Status strip -> key figures -> equity curve + drawdown -> open trades / monthly -> full trade log -> signal log -> reference backtest -> how it works & verification */
 :root {
   --bg: #f2f3f5;
   --surface: #fcfcfb;
@@ -54,7 +54,7 @@ a { color: var(--gain); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 
-/* đầu trang */
+/* header */
 header.top { display: grid; gap: 14px; }
 .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; color: var(--muted); font-size: 14px; }
 .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; background: var(--chip); font-size: 13px; font-weight: 600; color: var(--fg); }
@@ -64,7 +64,7 @@ header.top { display: grid; gap: 14px; }
 .banner { background: var(--banner); color: var(--banner-fg); border-radius: 10px; padding: 12px 14px; font-size: 14px; }
 .lead { max-width: 68ch; color: var(--muted); }
 
-/* số liệu chính */
+/* key figures */
 .figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .fig { padding: 16px 18px; display: grid; gap: 4px; border-left: 1px solid var(--line); min-width: 0; }
 .fig:first-child { border-left: 0; }
@@ -82,7 +82,7 @@ section.card { background: var(--surface); border: 1px solid var(--line); border
 .grid2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; }
 @media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 
-/* biểu đồ */
+/* charts */
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { font-family: var(--mono); font-size: 11px; fill: var(--faint); }
@@ -95,7 +95,7 @@ section.card { background: var(--surface); border: 1px solid var(--line); border
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 
-/* bảng */
+/* tables */
 .tablewrap { overflow-x: auto; margin: 0 -4px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); letter-spacing: .02em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -113,14 +113,14 @@ tbody tr:hover td { background: color-mix(in srgb, var(--chip) 55%, transparent)
 .more { justify-self: start; font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
 .hash { font-family: var(--mono); font-size: 12px; color: var(--faint); }
 
-/* theo tháng */
+/* monthly */
 .months { display: grid; gap: 6px; }
 .mrow { display: grid; grid-template-columns: 70px minmax(0, 1fr) 72px; align-items: center; gap: 10px; font-size: 13px; }
 .mbar { position: relative; height: 18px; }
 .mbar .zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line); }
 .mbar .b { position: absolute; top: 2px; height: 14px; border-radius: 3px; }
 
-/* giải thích */
+/* explanation */
 .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 24px; }
 .rules div { display: grid; gap: 4px; }
 .rules b { font-family: var(--display); font-size: 17px; }
@@ -133,116 +133,116 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
 
 <div class="wrap">
   <header class="top">
-    <div class="eyebrow">BTCUSDT Futures · khung 1 giờ · lệnh mô phỏng (paper)</div>
-    <h1>Nhật ký lệnh chiến lược BTC H1</h1>
+    <div class="eyebrow">BTCUSDT Futures · 1-hour timeframe · simulated (paper) trades</div>
+    <h1>BTC H1 Strategy Trade Log</h1>
     <div class="meta">
-      <span class="pill" id="status"><span class="dot"></span><span id="status-text">Đang tải…</span></span>
+      <span class="pill" id="status"><span class="dot"></span><span id="status-text">Loading…</span></span>
       <span id="since"></span>
       <span id="updated"></span>
     </div>
-    <div class="banner" id="demo" hidden>Đây là bản xem trước với <b>dữ liệu minh hoạ</b> (một tuần năm 2026 chạy lại trên dữ liệu lịch sử), chưa phải kết quả forward test.</div>
-    <p class="lead">Mọi lệnh do hệ thống tự ra quyết định mỗi giờ đều được ghi lại ở đây, kể cả lệnh thua và tín hiệu bị bỏ qua. Lãi lỗ tính theo phần trăm tài khoản, đã trừ phí giao dịch, với mức rủi ro <span id="risk-lead">1%</span> tài khoản cho mỗi lệnh.</p>
+    <div class="banner" id="demo" hidden>This is a preview with <b>sample data</b> (one week of 2026 replayed on historical data), not forward-test results.</div>
+    <p class="lead">Every trade the system decides on each hour is recorded here, including losing trades and skipped signals. Profit and loss is measured as a percentage of the account, net of trading fees, with <span id="risk-lead">1%</span> of the account risked per trade.</p>
   </header>
 
-  <div class="figures" id="figures" aria-label="Số liệu chính"></div>
+  <div class="figures" id="figures" aria-label="Key figures"></div>
 
   <section class="card">
     <div class="head">
-      <h2>Tăng trưởng tài khoản</h2>
-      <div class="legend"><span><i style="background:var(--gain)"></i>Lợi nhuận luỹ kế (%)</span><span><i style="background:var(--loss)"></i>Sụt giảm từ đỉnh (%)</span></div>
+      <h2>Account growth</h2>
+      <div class="legend"><span><i style="background:var(--gain)"></i>Cumulative profit (%)</span><span><i style="background:var(--loss)"></i>Drawdown from peak (%)</span></div>
     </div>
     <div class="chart" id="eq-chart"></div>
     <div class="chart" id="dd-chart"></div>
-    <p class="small muted">Mỗi điểm là một lệnh vừa đóng. Sụt giảm là phần tài khoản bị mất tính từ mức cao nhất trước đó.</p>
+    <p class="small muted">Each point is a trade that just closed. Drawdown is the share of the account lost from its previous highest level.</p>
   </section>
 
   <div class="grid2">
     <section class="card">
-      <div class="head"><h2>Lệnh đang mở</h2><span class="small muted" id="open-note"></span></div>
+      <div class="head"><h2>Open trades</h2><span class="small muted" id="open-note"></span></div>
       <div id="open"></div>
     </section>
     <section class="card">
-      <div class="head"><h2>Lợi nhuận theo tháng</h2><span class="small muted">% tài khoản</span></div>
+      <div class="head"><h2>Monthly profit</h2><span class="small muted">% of account</span></div>
       <div class="months" id="months"></div>
     </section>
   </div>
 
   <section class="card">
     <div class="head">
-      <h2>Lịch sử lệnh</h2>
-      <div class="chips" role="group" aria-label="Lọc lệnh">
-        <button type="button" id="f-all" aria-pressed="true" data-f="all">Tất cả</button>
-        <button type="button" id="f-win" aria-pressed="false" data-f="win">Lệnh lãi</button>
-        <button type="button" id="f-loss" aria-pressed="false" data-f="loss">Lệnh lỗ</button>
+      <h2>Trade history</h2>
+      <div class="chips" role="group" aria-label="Filter trades">
+        <button type="button" id="f-all" aria-pressed="true" data-f="all">All</button>
+        <button type="button" id="f-win" aria-pressed="false" data-f="win">Winning trades</button>
+        <button type="button" id="f-loss" aria-pressed="false" data-f="loss">Losing trades</button>
       </div>
     </div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Đóng lúc</th><th>Hướng</th><th class="n">Giá vào</th><th class="n">Giá thoát</th><th>Kết quả</th><th class="n">Lãi / lỗ</th><th class="n">Giữ lệnh</th></tr></thead>
+      <thead><tr><th>Closed at</th><th>Side</th><th class="n">Entry price</th><th class="n">Exit price</th><th>Result</th><th class="n">Profit / loss</th><th class="n">Time held</th></tr></thead>
       <tbody id="trades"></tbody>
     </table></div>
-    <button type="button" class="more" id="trades-more" hidden>Xem thêm</button>
+    <button type="button" class="more" id="trades-more" hidden>Show more</button>
   </section>
 
   <section class="card">
     <div class="head">
-      <h2>Nhật ký tín hiệu theo giờ</h2>
+      <h2>Hourly signal log</h2>
       <span class="small muted" id="sig-note"></span>
     </div>
-    <p class="small muted">Mỗi giờ model đánh giá thị trường một lần. Phần lớn các giờ không có tín hiệu; chỉ những giờ đủ điều kiện mới vào lệnh.</p>
+    <p class="small muted">The model evaluates the market once every hour. Most hours have no signal; only hours that meet the conditions open a trade.</p>
     <div class="tablewrap"><table>
-      <thead><tr><th>Giờ (nến 1h)</th><th class="n">Xác suất biến động</th><th class="n">Xác suất tăng</th><th>Quyết định</th><th>Mã kiểm chứng</th></tr></thead>
+      <thead><tr><th>Hour (1h candle)</th><th class="n">Volatility probability</th><th class="n">Up probability</th><th>Decision</th><th>Verification hash</th></tr></thead>
       <tbody id="signals"></tbody>
     </table></div>
-    <button type="button" class="more" id="sig-more" hidden>Xem thêm</button>
+    <button type="button" class="more" id="sig-more" hidden>Show more</button>
   </section>
 
   <section class="card" id="bt-card" hidden>
-    <div class="head"><h2>Tham khảo: kiểm thử trên dữ liệu quá khứ</h2><span class="small muted" id="bt-range"></span></div>
+    <div class="head"><h2>Reference: backtest on historical data</h2><span class="small muted" id="bt-range"></span></div>
     <p class="small muted" id="bt-note"></p>
     <div class="chart" id="bt-chart"></div>
-    <div class="tablewrap"><table><thead><tr><th>Năm</th><th class="n">Lợi nhuận</th><th class="n">Số lệnh</th></tr></thead><tbody id="bt-years"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>Year</th><th class="n">Profit</th><th class="n">Trades</th></tr></thead><tbody id="bt-years"></tbody></table></div>
   </section>
 
   <section class="card">
-    <h2>Hệ thống giao dịch thế nào</h2>
+    <h2>How the trading system works</h2>
     <div class="rules" id="rules"></div>
   </section>
 
   <section class="card verify">
-    <h2>Kiểm chứng</h2>
-    <p class="small muted">Mỗi giờ, kết quả đánh giá được nối vào một chuỗi mã băm (SHA-256): mã của giờ sau được tính từ mã của giờ trước cộng nội dung tín hiệu. Sửa hay xoá bất kỳ tín hiệu cũ nào đều làm đổi toàn bộ các mã phía sau. Dữ liệu trang này được lưu theo từng lần cập nhật, có dấu thời gian công khai.</p>
-    <div class="small">Mã mới nhất của chuỗi:</div>
+    <h2>Verification</h2>
+    <p class="small muted">Every hour, the evaluation result is appended to a hash chain (SHA-256): each hour's hash is computed from the previous hour's hash plus the signal contents. Editing or deleting any past signal changes every hash after it. The data on this page is stored for each update, with a public timestamp.</p>
+    <div class="small">Latest hash in the chain:</div>
     <code id="chain">—</code>
-    <button type="button" class="copy" id="copy-chain">Sao chép mã</button>
+    <button type="button" class="copy" id="copy-chain">Copy hash</button>
     <p class="small" id="repo"></p>
   </section>
 
   <footer>
-    <p>Đây là kết quả lệnh mô phỏng (paper trading) trên giá thật của Binance, không phải tài khoản tiền thật và không phải lời khuyên đầu tư. Kết quả quá khứ không đảm bảo kết quả tương lai. Giao dịch hợp đồng tương lai có rủi ro mất vốn.</p>
-    <p>Thời gian hiển thị theo giờ Việt Nam (UTC+7).</p>
+    <p>These are simulated (paper trading) results on real Binance prices, not a real-money account and not investment advice. Past performance does not guarantee future results. Trading futures carries a risk of losing capital.</p>
+    <p>Times are shown in Vietnam time (UTC+7).</p>
   </footer>
 </div>
 
 <script>
 (() => {
   const TZ = 'Asia/Ho_Chi_Minh';
-  const nf = (d) => new Intl.NumberFormat('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const nf = (d) => new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const fmtPct = (x, d = 2, sign = true) => x == null ? '—' : (sign && x > 0 ? '+' : '') + nf(d).format(x) + '%';
   const fmtPx = (x) => x == null ? '—' : nf(1).format(x);
-  const dtf = new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
-  const dshort = new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, day: '2-digit', month: '2-digit' });
-  const hm = new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+  const dtf = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short', year: 'numeric' });
+  const dshort = new Intl.DateTimeFormat('en-US', { timeZone: TZ, day: '2-digit', month: 'short' });
+  const hm = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' });
   const T = (iso) => iso ? new Date(iso) : null;
   const fmtT = (iso) => iso ? hm.format(T(iso)) : '—';
-  const hold = (m) => m >= 1440 ? `${Math.floor(m / 1440)} ngày ${Math.floor(m % 1440 / 60)} giờ` : m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60} phút` : `${m} phút`;
+  const hold = (m) => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
   const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
   const SVG = 'http://www.w3.org/2000/svg';
   const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
   const RESULT = {
-    TP: { label: 'Chốt lời', color: 'var(--gain)', icon: '<path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
-    SL: { label: 'Cắt lỗ', color: 'var(--loss)', icon: '<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' },
-    ANOMALY: { label: 'Thoát sớm', color: 'var(--warn)', icon: '<path d="M9 2L4 9h4l-1 5 5-7H8l1-5z" fill="currentColor"/>' },
-    TIMEOUT: { label: 'Hết hạn giữ', color: 'var(--muted)', icon: '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' },
+    TP: { label: 'Take profit', color: 'var(--gain)', icon: '<path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' },
+    SL: { label: 'Stop loss', color: 'var(--loss)', icon: '<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' },
+    ANOMALY: { label: 'Early exit', color: 'var(--warn)', icon: '<path d="M9 2L4 9h4l-1 5 5-7H8l1-5z" fill="currentColor"/>' },
+    TIMEOUT: { label: 'Max hold reached', color: 'var(--muted)', icon: '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' },
   };
   const resultEl = (r) => {
     const m = RESULT[r] || { label: r, color: 'var(--muted)', icon: '' };
@@ -252,13 +252,13 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
     const t = el('span', {}, m.label); t.style.color = 'var(--fg)'; s.append(t);
     return s;
   };
-  const sideEl = (s) => { const e = el('span', { class: 'side' }, s === 'LONG' ? 'MUA' : s === 'SHORT' ? 'BÁN' : '—'); e.style.color = s === 'LONG' ? 'var(--gain)' : s === 'SHORT' ? 'var(--loss)' : 'var(--muted)'; return e; };
+  const sideEl = (s) => { const e = el('span', { class: 'side' }, s === 'LONG' ? 'BUY' : s === 'SHORT' ? 'SELL' : '—'); e.style.color = s === 'LONG' ? 'var(--gain)' : s === 'SHORT' ? 'var(--loss)' : 'var(--muted)'; return e; };
   const pctEl = (x, d = 2) => { const e = el('span', {}, fmtPct(x, d)); if (x != null) e.className = x > 0 ? 'up' : x < 0 ? 'down' : ''; return e; };
 
-  /* ---------- biểu đồ đường (một chuỗi) ---------- */
+  /* ---------- line chart (single series) ---------- */
   function areaChart(host, pts, o) {
     host.replaceChildren();
-    if (!pts || pts.length < 2) { host.append(el('div', { class: 'empty' }, o.empty || 'Chưa có đủ dữ liệu để vẽ.')); return; }
+    if (!pts || pts.length < 2) { host.append(el('div', { class: 'empty' }, o.empty || 'Not enough data to plot yet.')); return; }
     const W = 1000, H = o.h, L = 52, R = 14, Tp = 10, B = 24;
     const xs = pts.map(p => +T(p.t)), ys = pts.map(p => p[o.key]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs);
@@ -318,16 +318,16 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
   }
   function timeTicks(a, b, n) { const out = []; for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n); return out.slice(0, n).concat([b]).filter((v, i, arr) => i === 0 || v - arr[i - 1] > (b - a) / (n * 1.6)); }
 
-  /* ---------- các phần ---------- */
+  /* ---------- sections ---------- */
   function figures(d) {
     const s = d.summary, f = document.getElementById('figures'); f.replaceChildren();
     const items = [
-      ['Lợi nhuận tài khoản', fmtPct(s.total_ret, 2), s.total_ret > 0 ? 'up' : s.total_ret < 0 ? 'down' : '', `từ ${d.since ? dshort.format(T(d.since)) : '—'}`, true],
-      ['Sụt giảm lớn nhất', s.max_dd ? fmtPct(-s.max_dd, 2, false) : '0%', s.max_dd > 0 ? 'down' : '', 'tính từ đỉnh tài khoản'],
-      ['Tỉ lệ lệnh lãi', s.win_rate == null ? '—' : nf(1).format(s.win_rate) + '%', '', `${s.wins} lãi · ${s.losses} lỗ`],
-      ['Số lệnh đã đóng', String(s.trades), '', `${s.open} lệnh đang mở`],
-      ['Lãi / lỗ trung bình', `${fmtPct(s.avg_win, 2)}`, 'up', `lệnh lỗ TB ${fmtPct(s.avg_loss, 2)}`],
-      ['Chuỗi thua dài nhất', `${s.max_losing_streak} lệnh`, '', `lệnh tệ nhất ${fmtPct(s.worst, 2)}`],
+      ['Account profit', fmtPct(s.total_ret, 2), s.total_ret > 0 ? 'up' : s.total_ret < 0 ? 'down' : '', `since ${d.since ? dshort.format(T(d.since)) : '—'}`, true],
+      ['Max drawdown', s.max_dd ? fmtPct(-s.max_dd, 2, false) : '0%', s.max_dd > 0 ? 'down' : '', 'from account peak'],
+      ['Win rate', s.win_rate == null ? '—' : nf(1).format(s.win_rate) + '%', '', `${s.wins} wins · ${s.losses} losses`],
+      ['Closed trades', String(s.trades), '', `${s.open} open`],
+      ['Average win / loss', `${fmtPct(s.avg_win, 2)}`, 'up', `avg loss ${fmtPct(s.avg_loss, 2)}`],
+      ['Longest losing streak', `${s.max_losing_streak} trades`, '', `worst trade ${fmtPct(s.worst, 2)}`],
     ];
     for (const [k, v, cls, sub, big] of items) {
       const box = el('div', { class: 'fig' });
@@ -338,14 +338,14 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
   }
   function openTrades(d) {
     const host = document.getElementById('open'); host.replaceChildren();
-    document.getElementById('open-note').textContent = `tối đa ${d.rules.max_positions} lệnh cùng lúc`;
-    if (!d.open.length) { host.append(el('div', { class: 'empty' }, 'Hiện không có lệnh nào đang mở. Lệnh mới sẽ xuất hiện ở đây ngay khi hệ thống vào lệnh.')); return; }
+    document.getElementById('open-note').textContent = `max ${d.rules.max_positions} trades at once`;
+    if (!d.open.length) { host.append(el('div', { class: 'empty' }, 'No open trades right now. New trades will appear here as soon as the system enters them.')); return; }
     const wrap = el('div', { class: 'tablewrap' }), t = el('table');
-    t.innerHTML = '<thead><tr><th>Vào lúc</th><th>Hướng</th><th class="n">Giá vào</th><th class="n">Chốt lời</th><th class="n">Cắt lỗ</th><th class="n">Tạm tính</th></tr></thead>';
+    t.innerHTML = '<thead><tr><th>Entered at</th><th>Side</th><th class="n">Entry price</th><th class="n">Take profit</th><th class="n">Stop loss</th><th class="n">Unrealized</th></tr></thead>';
     const tb = el('tbody');
     for (const o of d.open) {
       const tr = el('tr');
-      tr.append(el('td', {}, o.status === 'Chờ khớp' ? 'Chờ khớp lệnh' : fmtT(o.entry_time)));
+      tr.append(el('td', {}, o.status === 'Pending fill' ? 'Awaiting fill' : fmtT(o.entry_time)));
       const s = el('td'); s.append(sideEl(o.side)); tr.append(s);
       tr.append(el('td', { class: 'n' }, fmtPx(o.entry)), el('td', { class: 'n' }, fmtPx(o.tp)), el('td', { class: 'n' }, fmtPx(o.sl)));
       const u = el('td', { class: 'n' }); u.append(pctEl(o.unrealized_pct)); tr.append(u); tb.append(tr);
@@ -354,12 +354,12 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
   }
   function months(d) {
     const host = document.getElementById('months'); host.replaceChildren();
-    if (!d.monthly.length) { host.append(el('div', { class: 'empty' }, 'Chưa có tháng nào có lệnh đóng.')); return; }
+    if (!d.monthly.length) { host.append(el('div', { class: 'empty' }, 'No month has a closed trade yet.')); return; }
     const mx = Math.max(1, ...d.monthly.map(m => Math.abs(m.ret)));
     for (const m of d.monthly.slice().reverse()) {
       const row = el('div', { class: 'mrow' });
       const [y, mo] = m.month.split('-'); row.append(el('span', { class: 'mono small' }, `${mo}/${y}`));
-      const bar = el('div', { class: 'mbar', title: `${m.trades} lệnh, ${m.wins} lãi` }); bar.append(el('div', { class: 'zero' }));
+      const bar = el('div', { class: 'mbar', title: `${m.trades} trades, ${m.wins} wins` }); bar.append(el('div', { class: 'zero' }));
       const b = el('div', { class: 'b' }); const w = Math.abs(m.ret) / mx * 50;
       b.style.width = Math.max(w, 0.6) + '%'; b.style.left = m.ret >= 0 ? '50%' : (50 - w) + '%';
       b.style.background = m.ret >= 0 ? 'var(--gain)' : 'var(--loss)'; bar.append(b); row.append(bar);
@@ -371,7 +371,7 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
   function trades(d) {
     const tb = document.getElementById('trades'); tb.replaceChildren();
     const list = d.trades.filter(t => tradeFilter === 'all' || (tradeFilter === 'win' ? t.pnl_pct > 0 : t.pnl_pct <= 0));
-    if (!list.length) { const tr = el('tr'); const td = el('td', { colspan: 7 }); td.append(el('div', { class: 'empty' }, d.trades.length ? 'Không có lệnh nào khớp bộ lọc.' : 'Chưa có lệnh nào đóng.')); tr.append(td); tb.append(tr); }
+    if (!list.length) { const tr = el('tr'); const td = el('td', { colspan: 7 }); td.append(el('div', { class: 'empty' }, d.trades.length ? 'No trades match the filter.' : 'No closed trades yet.')); tr.append(td); tb.append(tr); }
     for (const t of list.slice(0, tradeShown)) {
       const tr = el('tr');
       tr.append(el('td', {}, fmtT(t.exit_time)));
@@ -382,32 +382,32 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
       tr.append(el('td', { class: 'n' }, hold(t.hold_min))); tb.append(tr);
     }
     const more = document.getElementById('trades-more'); more.hidden = list.length <= tradeShown;
-    more.textContent = `Xem thêm (${list.length - tradeShown} lệnh)`;
+    more.textContent = `Show more (${list.length - tradeShown} trades)`;
   }
   let sigShown = 24;
   function signals(d) {
-    const S = d.signals; document.getElementById('sig-note').textContent = `${S.count} giờ đã đánh giá · ${S.with_signal} có tín hiệu · ${S.entered} đã vào lệnh`;
+    const S = d.signals; document.getElementById('sig-note').textContent = `${S.count} hours evaluated · ${S.with_signal} with a signal · ${S.entered} entered`;
     const tb = document.getElementById('signals'); tb.replaceChildren();
-    const why = { max_positions: 'bỏ qua, đã đủ số lệnh tối đa', late: 'bỏ qua, ra quyết định quá trễ', min_gap: 'bỏ qua, quá gần lệnh trước', no_data: 'không tính được, thiếu dữ liệu' };
+    const why = { max_positions: 'skipped, max open trades reached', late: 'skipped, decision came too late', min_gap: 'skipped, too close to previous trade', no_data: 'not computable, missing data' };
     for (const s of S.recent.slice(0, sigShown)) {
       const tr = el('tr');
       tr.append(el('td', {}, fmtT(s.hour)));
       tr.append(el('td', { class: 'n' }, s.p_touch == null ? '—' : nf(0).format(s.p_touch * 100) + '%'));
       tr.append(el('td', { class: 'n' }, s.p_up == null ? '—' : nf(0).format(s.p_up * 100) + '%'));
       const dc = el('td');
-      if (s.entered) { dc.append(sideEl(s.side), document.createTextNode(' vào lệnh')); }
-      else if (s.signal) { dc.append(sideEl(s.side), document.createTextNode(' ' + (why[s.skip] || 'bỏ qua'))); }
-      else { const m = el('span', { class: 'muted' }, s.skip === 'no_data' ? why.no_data : 'không có tín hiệu'); dc.append(m); }
+      if (s.entered) { dc.append(sideEl(s.side), document.createTextNode(' entered')); }
+      else if (s.signal) { dc.append(sideEl(s.side), document.createTextNode(' ' + (why[s.skip] || 'skipped'))); }
+      else { const m = el('span', { class: 'muted' }, s.skip === 'no_data' ? why.no_data : 'no signal'); dc.append(m); }
       tr.append(dc); tr.append(el('td', { class: 'hash', title: s.hash }, s.hash.slice(0, 12))); tb.append(tr);
     }
     const more = document.getElementById('sig-more'); more.hidden = S.recent.length <= sigShown;
-    more.textContent = 'Xem thêm giờ trước';
+    more.textContent = 'Show earlier hours';
   }
   function backtest(d) {
     const b = d.backtest, card = document.getElementById('bt-card'); if (!b) { card.hidden = true; return; } card.hidden = false;
     document.getElementById('bt-range').textContent = `${dshort.format(T(b.from))}/${T(b.from).getUTCFullYear()} – ${dshort.format(T(b.to))}/${T(b.to).getUTCFullYear()}`;
-    document.getElementById('bt-note').textContent = `Cùng luật giao dịch, chạy lại trên dữ liệu ${T(b.from).getUTCFullYear()}–${T(b.to).getUTCFullYear()}: ${b.trades} lệnh, ${nf(1).format(b.win_rate)}% lệnh lãi, lợi nhuận ${fmtPct(b.total_ret, 1)}, sụt giảm lớn nhất ${nf(1).format(b.max_dd)}%. Một phần thông số được chọn khi đã nhìn thấy dữ liệu này, nên kết quả kiểm thử có thể đẹp hơn thực tế; số liệu đáng tin là nhật ký lệnh thật ở trên.`;
-    areaChart(document.getElementById('bt-chart'), b.points, { key: 'ret', h: 220, color: 'var(--faint)', wash: 'color-mix(in srgb, var(--faint) 14%, transparent)', aria: 'Đường vốn kiểm thử quá khứ', yearTicks: true, rows: [{ key: 'ret', label: 'Lợi nhuận luỹ kế', color: 'var(--faint)' }, { key: 'dd', label: 'Sụt giảm', color: 'var(--loss)' }] });
+    document.getElementById('bt-note').textContent = `Same trading rules, replayed on ${T(b.from).getUTCFullYear()}–${T(b.to).getUTCFullYear()} data: ${b.trades} trades, ${nf(1).format(b.win_rate)}% winning, profit ${fmtPct(b.total_ret, 1)}, max drawdown ${nf(1).format(b.max_dd)}%. Some parameters were chosen after seeing this data, so backtest results may look better than reality; the figures to trust are the real trade log above.`;
+    areaChart(document.getElementById('bt-chart'), b.points, { key: 'ret', h: 220, color: 'var(--faint)', wash: 'color-mix(in srgb, var(--faint) 14%, transparent)', aria: 'Historical backtest equity curve', yearTicks: true, rows: [{ key: 'ret', label: 'Cumulative profit', color: 'var(--faint)' }, { key: 'dd', label: 'Drawdown', color: 'var(--loss)' }] });
     const tb = document.getElementById('bt-years'); tb.replaceChildren();
     for (const y of b.years) { const tr = el('tr'); tr.append(el('td', {}, y.year)); const v = el('td', { class: 'n' }); v.append(pctEl(y.ret, 1)); tr.append(v, el('td', { class: 'n' }, String(y.trades))); tb.append(tr); }
   }
@@ -415,12 +415,12 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
     const r = d.rules, host = document.getElementById('rules'); host.replaceChildren();
     const win = r.risk_pct * r.tp_mult / r.sl_mult;
     const items = [
-      ['Mỗi giờ một lần', 'Khi nến 1 giờ đóng, model ước lượng khả năng giá BTC biến động mạnh trong 8 giờ tới và hướng có khả năng xảy ra hơn, dựa trên giá và vị thế của thị trường phái sinh.'],
-      ['Chỉ vào lệnh khi đủ chắc', 'Phần lớn các giờ không có tín hiệu. Chỉ vào lệnh khi cả khả năng biến động lẫn độ tự tin về hướng thuộc nhóm cao nhất.'],
-      [`Rủi ro ${nf(0).format(r.risk_pct)}% mỗi lệnh`, `Chạm cắt lỗ mất khoảng ${nf(1).format(r.risk_pct)}% tài khoản; chạm chốt lời được khoảng ${nf(1).format(win)}%, trước phí giao dịch khoảng ${nf(2).format(r.fee_pct)}% mỗi lượt vào ra.`],
-      ['Vào lệnh chờ giá tốt hơn', 'Đặt lệnh limit tốt hơn giá mở một chút, chờ tối đa 10 phút; không khớp thì vào theo giá thị trường.'],
-      [`Tối đa ${r.max_positions} lệnh cùng lúc`, `Mỗi lệnh có điểm chốt lời và cắt lỗ riêng bằng nhau, giữ tối đa ${r.max_hold_hours} giờ.`],
-      ['Không chỉnh sửa sau', 'Lệnh được ghi lại ngay khi ra quyết định. Trang này cập nhật tự động; không có lệnh nào bị ẩn hay xoá.'],
+      ['Once every hour', 'When each 1-hour candle closes, the model estimates the likelihood of a large BTC price move over the next 8 hours and the more probable direction, based on price and derivatives-market positioning.'],
+      ['Only trades when confident', 'Most hours have no signal. A trade is opened only when both the volatility probability and the directional confidence are in the top group.'],
+      [`${nf(0).format(r.risk_pct)}% risk per trade`, `Hitting the stop loss costs about ${nf(1).format(r.risk_pct)}% of the account; hitting the take profit earns about ${nf(1).format(win)}%, before trading fees of about ${nf(2).format(r.fee_pct)}% per round trip.`],
+      ['Entry waits for a better price', 'A limit order is placed slightly better than the opening price and waits up to 10 minutes; if it is not filled, the trade enters at market price.'],
+      [`Up to ${r.max_positions} trades at once`, `Each trade has its own take-profit and stop-loss levels at equal distance, and is held for at most ${r.max_hold_hours} hours.`],
+      ['No edits afterwards', 'Trades are recorded the moment a decision is made. This page updates automatically; no trade is hidden or deleted.'],
     ];
     for (const [k, v] of items) { const b = el('div'); b.append(el('b', {}, k), el('p', { class: 'small muted' }, v)); host.append(b); }
     document.getElementById('risk-lead').textContent = nf(0).format(r.risk_pct) + '%';
@@ -429,16 +429,16 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
     document.getElementById('demo').hidden = !d.demo;
     const st = document.getElementById('status');
     st.className = 'pill ' + (d.running ? 'ok' : 'stale');
-    document.getElementById('status-text').textContent = d.running ? 'Đang chạy' : 'Tạm dừng cập nhật';
-    document.getElementById('since').textContent = d.since ? `Bắt đầu theo dõi ${dtf.format(T(d.since))}` : '';
-    document.getElementById('updated').textContent = `Cập nhật ${dtf.format(T(d.generated_at))}`;
+    document.getElementById('status-text').textContent = d.running ? 'Running' : 'Updates paused';
+    document.getElementById('since').textContent = d.since ? `Tracking since ${dtf.format(T(d.since))}` : '';
+    document.getElementById('updated').textContent = `Updated ${dtf.format(T(d.generated_at))}`;
     figures(d);
-    areaChart(document.getElementById('eq-chart'), d.equity, { key: 'ret', h: 260, color: 'var(--gain)', wash: 'var(--gain-wash)', aria: 'Lợi nhuận luỹ kế theo % tài khoản', empty: 'Đường vốn sẽ hiện khi có lệnh đầu tiên đóng.', rows: [{ key: 'ret', label: 'Lợi nhuận luỹ kế', color: 'var(--gain)' }, { key: 'dd', label: 'Sụt giảm', color: 'var(--loss)' }] });
-    areaChart(document.getElementById('dd-chart'), d.equity, { key: 'dd', h: 120, neg: true, color: 'var(--loss)', wash: 'var(--loss-wash)', aria: 'Sụt giảm từ đỉnh theo % tài khoản', empty: ' ', rows: [{ key: 'dd', label: 'Sụt giảm', color: 'var(--loss)' }, { key: 'ret', label: 'Lợi nhuận luỹ kế', color: 'var(--gain)' }] });
+    areaChart(document.getElementById('eq-chart'), d.equity, { key: 'ret', h: 260, color: 'var(--gain)', wash: 'var(--gain-wash)', aria: 'Cumulative profit as % of account', empty: 'The equity curve will appear once the first trade closes.', rows: [{ key: 'ret', label: 'Cumulative profit', color: 'var(--gain)' }, { key: 'dd', label: 'Drawdown', color: 'var(--loss)' }] });
+    areaChart(document.getElementById('dd-chart'), d.equity, { key: 'dd', h: 120, neg: true, color: 'var(--loss)', wash: 'var(--loss-wash)', aria: 'Drawdown from peak as % of account', empty: ' ', rows: [{ key: 'dd', label: 'Drawdown', color: 'var(--loss)' }, { key: 'ret', label: 'Cumulative profit', color: 'var(--gain)' }] });
     openTrades(d); months(d); trades(d); signals(d); backtest(d); rules(d);
     document.getElementById('chain').textContent = d.signals.chain_head || '—';
     const repo = document.getElementById('repo'); repo.replaceChildren();
-    if (d.repo_url) { repo.append(document.createTextNode('Lịch sử cập nhật công khai: ')); const a = el('a', { href: d.repo_url, target: '_blank', rel: 'noopener' }, d.repo_url.replace(/^https:\/\//, '')); repo.append(a); }
+    if (d.repo_url) { repo.append(document.createTextNode('Public update history: ')); const a = el('a', { href: d.repo_url, target: '_blank', rel: 'noopener' }, d.repo_url.replace(/^https:\/\//, '')); repo.append(a); }
     document.querySelectorAll('.card, .figures').forEach(n => n.classList.add('fade'));
   }
   let DATA = null;
@@ -451,8 +451,8 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
   document.getElementById('sig-more').addEventListener('click', () => { sigShown += 48; signals(DATA); });
   document.getElementById('copy-chain').addEventListener('click', async (e) => {
     const code = document.getElementById('chain');
-    try { await navigator.clipboard.writeText(code.textContent); e.target.textContent = 'Đã sao chép'; }
-    catch { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.target.textContent = 'Đã chọn mã, nhấn Ctrl+C'; }
+    try { await navigator.clipboard.writeText(code.textContent); e.target.textContent = 'Copied'; }
+    catch { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.target.textContent = 'Hash selected, press Ctrl+C'; }
   });
   window.addEventListener('resize', () => { if (DATA) render(DATA); });
   async function load() {
@@ -461,7 +461,7 @@ footer { color: var(--faint); font-size: 13px; display: grid; gap: 6px; max-widt
       if (!r.ok) throw new Error('HTTP ' + r.status);
       DATA = await r.json(); render(DATA);
     } catch (err) {
-      document.getElementById('status-text').textContent = 'Không tải được dữ liệu, thử lại sau ít phút';
+      document.getElementById('status-text').textContent = 'Could not load data, try again in a few minutes';
     }
   }
   load(); setInterval(load, 5 * 60 * 1000);

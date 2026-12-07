@@ -1,13 +1,13 @@
-"""Kiểm thử chiến lược H1 live (pipeline/strategy_live.py, pipeline/strategy_exec.py).
+"""Tests of the live H1 strategy (pipeline/strategy_live.py, pipeline/strategy_exec.py).
 
-1. ExecTests (không cần dữ liệu): TP / SL / gap qua SL / limit pullback (khớp ở open, khớp giữa nến, hết chờ -> market) /
-   hết giờ giữ / luật danh mục.
-2. SyntheticParityTests (không cần dữ liệu): bộ thực thi chạy lại tín hiệu ngẫu nhiên trên nến 5m giả phải cho đúng
-   từng lệnh của strategy_h1.simulate + select_trades (cả next_open và limit_pullback) và cùng vốn cuối.
-3. ReplayParityTests: như 2 nhưng với tín hiệu walk-forward thật (artifacts/1h_strategy_v2/walkforward_signals.csv).
-4. LivePipelineTests: dữ liệu lịch sử được ghi vào PostgreSQL ĐÚNG như collector ghi từ REST, rồi worker tính tín hiệu
-   từng giờ -> xác suất phải trùng lịch sử dự báo trong bundle, tín hiệu trùng walk-forward, lệnh paper (khớp bằng
-   nến 5m) trùng bộ thực thi chạy lại. Cần TEST_DATABASE_URL (PostgreSQL trống) + historical_data + bundle v2.
+1. ExecTests (no data needed): TP / SL / gap through SL / limit pullback (fill at open, fill mid-candle, wait expired -> market) /
+   holding time expired / portfolio rules.
+2. SyntheticParityTests (no data needed): the executor replaying random signals on synthetic 5m candles must reproduce exactly
+   every order of strategy_h1.simulate + select_trades (both next_open and limit_pullback) and the same final equity.
+3. ReplayParityTests: like 2 but with real walk-forward signals (artifacts/1h_strategy_v2/walkforward_signals.csv).
+4. LivePipelineTests: historical data is written to PostgreSQL EXACTLY as the collector writes it from REST, then the worker computes the signal
+   hour by hour -> probabilities must match the forecast history in the bundle, signals match the walk-forward, paper orders (filled on
+   5m candles) match the replayed executor. Needs TEST_DATABASE_URL (empty PostgreSQL) + historical_data + the v2 bundle.
 """
 
 import os
@@ -58,7 +58,7 @@ class ExecTests(unittest.TestCase):
         self.assertTrue(sx.step(t, bar(t.entry_ms + M5, 100.3, 101.2, 100.2, 101.0), self.p))
         self.assertEqual(t.status, 'TP')
         self.assertAlmostEqual(t.r_gross, 1.0)
-        self.assertAlmostEqual(t.r_net, 1.0 - 0.001 / 0.01)          # taker vào + taker ra
+        self.assertAlmostEqual(t.r_net, 1.0 - 0.001 / 0.01)          # taker entry + taker exit
 
     def test_same_bar_tp_and_sl_is_sl(self):
         t = self.trade()
@@ -83,7 +83,7 @@ class ExecTests(unittest.TestCase):
     def test_bars_processed_once(self):
         t = self.trade()
         sx.step(t, bar(t.entry_ms, 100, 100.2, 99.9, 100.1), self.p)
-        self.assertFalse(sx.step(t, bar(t.entry_ms, 100, 120, 80, 100), self.p))   # cùng nến -> bỏ qua
+        self.assertFalse(sx.step(t, bar(t.entry_ms, 100, 120, 80, 100), self.p))   # same candle -> ignored
         self.assertEqual(t.status, 'OPEN')
 
     def test_limit_open_through_limit_is_maker_at_open(self):
@@ -98,10 +98,10 @@ class ExecTests(unittest.TestCase):
     def test_limit_intrabar_fill_skips_tp_on_fill_bar(self):
         t, H0 = self.pending(), 10 * H
         lim = 100 * np.exp(-0.05 * 0.01)
-        b0 = bar(H0, 100, 102, 99.9, 101.5)                    # xuyên limit và cao hơn TP trong cùng nến
+        b0 = bar(H0, 100, 102, 99.9, 101.5)                    # crosses the limit and exceeds TP within the same candle
         self.assertTrue(sx.try_fill(t, b0, self.lp, 1.0))
         self.assertAlmostEqual(t.entry, lim)
-        self.assertFalse(sx.step(t, b0, self.lp))              # nến khớp chỉ xét SL
+        self.assertFalse(sx.step(t, b0, self.lp))              # the filling candle only checks SL
         self.assertTrue(sx.step(t, bar(H0 + M5, 101.5, 102, 101, 101.8), self.lp))
         self.assertEqual(t.status, 'TP')
 
@@ -122,7 +122,7 @@ class ExecTests(unittest.TestCase):
         self.assertEqual(book.admit(2 * H), (False, 'max_positions'))
         for t in book.trades:
             t.status, t.exit_ms, t.r_net = 'SL', 2 * H, -1.0
-        self.assertEqual(book.admit(2 * H)[0], False)          # thoát ở nến mở lúc >= giờ tín hiệu -> vẫn tính
+        self.assertEqual(book.admit(2 * H)[0], False)          # exit on a candle opened at >= signal hour -> still counted
         self.assertEqual(book.admit(3 * H)[0], True)
 
     def test_min_gap(self):
@@ -133,7 +133,7 @@ class ExecTests(unittest.TestCase):
 
 
 def compare_replay(tc, st, cfg, d5, rows):
-    """d5: nến 5m (open_time_ms, open, high, low, close); rows: tín hiệu (t_ns, side, b) -> replay == backtest."""
+    """d5: 5m candles (open_time_ms, open, high, low, close); rows: signals (t_ns, side, b) -> replay == backtest."""
     import modelv2 as mv2
     D5 = mv2.prepare_candles(d5, 5)
     Dd = st.Data(cfg=cfg, df=None, d5=D5, ds=None, xd=None, dir_names=())
@@ -145,7 +145,7 @@ def compare_replay(tc, st, cfg, d5, rows):
     sig = [(str(k), int(r.t_ns // 1_000_000), int(r.side), float(r.b)) for k, r in rows.iterrows()]
     book = sx.replay(sig, bars, sx.ExecParams.from_strategy(cfg))
     X = pd.DataFrame([t.to_dict() for t in book.trades if t.status in ('TP', 'SL', 'TIMEOUT')])
-    T = T[T.kind != 4]                                        # lệnh bị cắt ở cuối dữ liệu
+    T = T[T.kind != 4]                                        # orders cut off at the end of the data
     tc.assertEqual(len(X), len(T))
     X = X.sort_values('hour_open_ms').reset_index(drop=True)
     T = T.sort_values('t_ns').reset_index(drop=True)
@@ -194,7 +194,7 @@ def have_history():
     return all(p.exists() for p in need) and (five_minute_file() is not None)
 
 
-@unittest.skipUnless(have_history(), 'cần historical_data + artifacts/1h_strategy_v2')
+@unittest.skipUnless(have_history(), 'requires historical_data + artifacts/1h_strategy_v2')
 class ReplayParityTests(unittest.TestCase):
     def test_replay_equals_backtest_last_year(self):
         import strategy_h1 as st
@@ -211,11 +211,13 @@ def have_live_inputs():
             and (HD / 'BTCUSDT_premium_5m.csv').exists())
 
 
-@unittest.skipUnless(have_live_inputs(), 'cần TEST_DATABASE_URL + historical_data (metrics, premium) + bundle v2')
+@unittest.skipUnless(have_live_inputs(), 'requires TEST_DATABASE_URL + historical_data (metrics, premium) + bundle v2')
 class LivePipelineTests(unittest.TestCase):
-    """Giả lập collector ghi 28 ngày dữ liệu REST vào DB rồi chạy worker theo từng giờ, tới hết dữ liệu của bundle."""
+    """Simulate the collector writing 28 days of REST data to the DB, then run the worker hour by hour until the bundle data ends."""
     DAYS_DB = 28
-    HOURS = int(os.getenv('TEST_LIVE_HOURS', '168'))
+    # 168h can be a quiet week with no signal at all (then the trade checks are vacuous and the test fails); 400h reaches back far enough
+    # to include signals while the 28-day database window still gives every hour >= 8 days of positioning.
+    HOURS = int(os.getenv('TEST_LIVE_HOURS', '400'))
 
     @classmethod
     def setUpClass(cls):
@@ -227,7 +229,7 @@ class LivePipelineTests(unittest.TestCase):
         from pipeline.storage import connect, init_schema, save_event
         os.chdir(ROOT)
         cls.bundle = st.load_bundle(BUNDLE_FILE)
-        cls.END = int(cls.bundle['data_end_ns'] // 1_000_000) + H     # giờ quyết định của nến 1h cuối trong bundle
+        cls.END = int(cls.bundle['data_end_ns'] // 1_000_000) + H     # decision hour of the last 1h candle in the bundle
         init_schema()
         with connect() as db:
             db.execute('TRUNCATE strategy_trades, strategy_state, telegram_messages, outbox, signal_events, '

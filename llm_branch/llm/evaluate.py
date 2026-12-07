@@ -1,17 +1,17 @@
-"""Đánh giá dự đoán chế độ thị trường 7 ngày của LLM so với nhãn thật và các mốc không dùng LLM (B0).
+"""Evaluate the LLM's 7-day market-regime predictions against the true labels and against non-LLM baselines (B0).
 
-Chạy từ gốc BTC_PIPELINE:
-    python llm_branch/llm/evaluate.py                       # model chính (LLM_MODEL), mọi giai đoạn có dữ liệu
-    python llm_branch/llm/evaluate.py --model claude-haiku-5-5
+Run from the BTC_PIPELINE root:
+    python llm_branch/llm/evaluate.py                       # main model (LLM_MODEL), every period that has data
+    python llm_branch/llm/evaluate.py --model claude-haiku-4-5-20251001   # re-score the old Claude runs
 
-Mốc B0:
-  B0_majority  luôn đoán nhãn phổ biến nhất của 365 ngày trước giai đoạn
-  B0_momentum  theo chiều 7 ngày qua: z_qua = log(C[D]/C[D-7]) / sigma7(D), ngưỡng +-0.5 như nhãn
-  B0_xgb       tổng hướng các tín hiệu XGBoost H1 trong 7 ngày qua (>0 up, <0 down, 0 unclear)
-Chỉ số: accuracy, macro-F1, Brier (3 lớp), tỉ lệ đúng hướng (chỉ tính ngày đoán và thật đều là up/down),
-z trung bình theo nhãn đoán. Khoảng tin cậy 95%: bootstrap theo khối tuần (ngày trong cùng tuần ISO đi cùng nhau,
-vì nhãn 7 ngày của các ngày liền nhau chồng lên nhau). So sánh cặp tính trên đúng những ngày cả hai cùng có.
-Kết quả: historical_data/llm/eval/<model>/{metrics.csv, comparisons.csv, daily.csv, report.txt}
+B0 baselines:
+  B0_majority  always predicts the most common label of the 365 days before the period
+  B0_momentum  follows the past 7-day direction: z_past = log(C[D]/C[D-7]) / sigma7(D), threshold +-0.5 like the labels
+  B0_xgb       sum of the directions of the XGBoost H1 signals over the past 7 days (>0 up, <0 down, 0 unclear)
+Metrics: accuracy, macro-F1, Brier (3 classes), directional hit rate (only days where both the prediction and the truth are up/down),
+mean z by predicted label. 95% confidence intervals: week-block bootstrap (days in the same ISO week are resampled together,
+because the 7-day labels of consecutive days overlap). Paired comparisons use exactly the days both arms have.
+Output: historical_data/llm/eval/<model>/{metrics.csv, comparisons.csv, daily.csv, report.txt}
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ COMPARISONS = [("E1", "B0_majority"), ("E1", "B0_momentum"), ("E1", "B0_xgb"), (
                ("E2", "E1"), ("E3", "E1"), ("E3", "E2"), ("E4", "E0"), ("E4", "E1"), ("E5", "E1"), ("E6", "E1")]
 
 
-# --------------------------------------------------------------------------- gộp các lần gọi
+# --------------------------------------------------------------------------- aggregating calls
 def onehot_prob(regime: str | None, conf: float | None) -> np.ndarray:
     if regime not in LAB:
         return np.full(3, 1 / 3)
@@ -47,8 +47,8 @@ def onehot_prob(regime: str | None, conf: float | None) -> np.ndarray:
 
 
 def aggregate_runs(R: pd.DataFrame) -> pd.DataFrame:
-    """R: các dòng của 1 nhánh (day, repeat, regime, confidence, parse_ok). Mỗi ngày: nhãn đa số (hoà -> unclear),
-    xác suất = trung bình các lần gọi, n_calls, agree = mọi lần gọi cùng nhãn. Câu trả lời hỏng = unclear, xác suất đều."""
+    """R: the rows of one arm (day, repeat, regime, confidence, parse_ok). Per day: majority label (tie -> unclear),
+    probability = mean over the calls, n_calls, agree = all calls gave the same label. A malformed answer = unclear with a uniform probability."""
     rows = []
     for day, G in R.groupby("day", sort=True):
         regs = [r if ok else "unclear" for r, ok in zip(G.regime, G.parse_ok)]
@@ -63,7 +63,7 @@ def aggregate_runs(R: pd.DataFrame) -> pd.DataFrame:
 
 
 def latest_only(R: pd.DataFrame) -> pd.DataFrame:
-    """Mỗi (ngày, lần gọi) chỉ giữ lời gọi mới nhất (prompt đổi thì kết quả cũ bị thay)."""
+    """For each (day, repeat) keep only the latest call (when the prompt changes, the old result is replaced)."""
     if "called_at" not in R:
         return R
     return R.sort_values("called_at").drop_duplicates(["day", "repeat"], keep="last")
@@ -82,7 +82,7 @@ def load_runs(model_id: str) -> dict[str, pd.DataFrame]:
     return out
 
 
-# --------------------------------------------------------------------------- mốc B0
+# --------------------------------------------------------------------------- B0 baselines
 def _z_label(z: pd.Series, k: float = data.K_LABEL) -> pd.Series:
     out = pd.Series(np.where(z > k, "up", np.where(z < -k, "down", "unclear")), index=z.index, dtype=object)
     out[z.isna()] = None
@@ -96,7 +96,7 @@ def momentum_baseline(L: pd.DataFrame) -> pd.Series:
 
 
 def xgb_baseline(days: pd.DatetimeIndex, signals: pd.DataFrame, data_end: pd.Timestamp) -> pd.Series:
-    """signals: cột t (UTC, giờ ra tín hiệu), side (+1/-1). data_end: giờ cuối của file tín hiệu (sau đó -> None)."""
+    """signals: column t (UTC, signal hour), side (+1/-1). data_end: last hour of the signals file (after that -> None)."""
     t = signals.t.sort_values()
     s = signals.loc[t.index, "side"].to_numpy()
     tv = t.dt.tz_convert(None).to_numpy()
@@ -117,7 +117,7 @@ def load_signals(path: Path = SIGNALS) -> tuple[pd.DataFrame, pd.Timestamp]:
     end = pd.to_datetime(S.timestamp.iloc[-1], utc=True) + pd.Timedelta(hours=1)
     S = S[S.signal.astype(bool)]
     return pd.DataFrame({"t": pd.to_datetime(S.timestamp, utc=True).dt.tz_convert("UTC").reset_index(drop=True)
-                         + pd.Timedelta(hours=1),            # tín hiệu có khi nến 1h đóng
+                         + pd.Timedelta(hours=1),            # the signal exists once the 1h candle closes
                          "side": S.side.to_numpy()}).astype({"side": int}), end
 
 
@@ -127,7 +127,7 @@ def climatology(L: pd.DataFrame, start: pd.Timestamp) -> tuple[str, np.ndarray]:
     return LAB[int(freq.argmax())], freq
 
 
-# --------------------------------------------------------------------------- chỉ số
+# --------------------------------------------------------------------------- metrics
 def macro_f1(y: np.ndarray, p: np.ndarray) -> float:
     f = []
     for c in LAB:
@@ -155,7 +155,7 @@ def week_blocks(days: pd.DatetimeIndex) -> np.ndarray:
 
 
 def boot_ci(days: pd.DatetimeIndex, fn, n_boot: int = N_BOOT, seed: int = 0) -> tuple[float, float]:
-    """fn(idx) -> số; bootstrap theo tuần."""
+    """fn(idx) -> number; week-block bootstrap."""
     wk = week_blocks(days)
     uw, inv = np.unique(wk, return_inverse=True)
     groups = [np.flatnonzero(inv == i) for i in range(len(uw))]
@@ -171,7 +171,7 @@ def boot_ci(days: pd.DatetimeIndex, fn, n_boot: int = N_BOOT, seed: int = 0) -> 
 
 
 def paired(days, y, a, b, n_boot=N_BOOT, seed=0) -> dict:
-    """Chênh accuracy và macro-F1 của a so với b trên cùng ngày; CI bootstrap theo tuần; p một phía = P(chênh <= 0)."""
+    """Difference in accuracy and macro-F1 of a versus b on the same days; week-block bootstrap CI; one-sided p = P(difference <= 0)."""
     y, a, b = map(lambda x: np.asarray(x, object), (y, a, b))
     out = {"n": len(y), "d_accuracy": float(np.mean(a == y) - np.mean(b == y)),
            "d_macro_f1": macro_f1(y, a) - macro_f1(y, b)}
@@ -191,7 +191,7 @@ def paired(days, y, a, b, n_boot=N_BOOT, seed=0) -> dict:
     return out
 
 
-# --------------------------------------------------------------------------- chạy
+# --------------------------------------------------------------------------- run
 def split_of_days(days: pd.DatetimeIndex, model_id: str) -> pd.Series:
     return pd.Series([config.split_of(d, model_id) for d in days], index=days)
 
@@ -199,7 +199,7 @@ def split_of_days(days: pd.DatetimeIndex, model_id: str) -> pd.Series:
 def evaluate_model(model_id: str, L: pd.DataFrame, signals: tuple | None, n_boot: int = N_BOOT):
     runs = load_runs(model_id)
     if not runs:
-        raise SystemExit(f"Chưa có kết quả nào trong {data.HIST / 'llm' / 'runs' / model_id}")
+        raise SystemExit(f"No results yet in {data.HIST / 'llm' / 'runs' / model_id}")
     allday = sorted(set().union(*[set(R.index) for R in runs.values()]))
     days = pd.DatetimeIndex(allday)
     split = split_of_days(days, model_id)
@@ -247,7 +247,7 @@ def evaluate_model(model_id: str, L: pd.DataFrame, signals: tuple | None, n_boot
 
 
 def leak_vs_test(daily: pd.DataFrame, arm: str = "E1", n_boot: int = N_BOOT) -> dict | None:
-    """E7: accuracy của E1 ở giai đoạn leak trừ giai đoạn test (không ghép cặp), CI bootstrap theo tuần từng phần."""
+    """E7: accuracy of E1 in the leak period minus the test period (unpaired), with a week-block bootstrap CI for each part."""
     out = {}
     for sp in ("leak", "test"):
         S = daily[(daily.split == sp) & daily.label.notna() & daily.get(arm, pd.Series(dtype=object)).notna()]
@@ -274,7 +274,7 @@ def leak_vs_test(daily: pd.DataFrame, arm: str = "E1", n_boot: int = N_BOOT) -> 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=None)
-    ap.add_argument("--ref-model", default=None, help="so E1 của model này với model đối chiếu trên ngày chung")
+    ap.add_argument("--ref-model", default=None, help="compare this model's E1 with the reference model on the common days")
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     a = ap.parse_args()
     m = a.model or config.model()
@@ -288,23 +288,23 @@ def main():
     T.to_csv(out / "metrics.csv", index=False)
     C.to_csv(out / "comparisons.csv", index=False)
     daily.to_csv(out / "daily.csv")
-    lines = [f"Model {m}. Nhãn: z = r7/sigma7, ngưỡng +-{data.K_LABEL}. CI 95% bootstrap theo tuần ({a.n_boot} lần)."]
+    lines = [f"Model {m}. Label: z = r7/sigma7, threshold +-{data.K_LABEL}. 95% CI via week-block bootstrap ({a.n_boot} resamples)."]
     show = ["split", "arm", "n", "start", "end", "accuracy", "acc_lo", "acc_hi", "macro_f1", "f1_lo", "f1_hi", "brier",
             "dir_hit", "n_dir", "share_up", "share_down", "share_unclear", "z_mean_pred_up", "z_mean_pred_down",
             "agree_all_calls", "bad_calls"]
-    lines += ["\n== Chỉ số theo giai đoạn", T[[c for c in show if c in T]].round(3).to_string(index=False)]
+    lines += ["\n== Metrics by period", T[[c for c in show if c in T]].round(3).to_string(index=False)]
     if len(C):
-        lines += ["\n== So sánh cặp (a - b, cùng ngày)", C.round(3).to_string(index=False)]
+        lines += ["\n== Paired comparison (a - b, same days)", C.round(3).to_string(index=False)]
     lv = leak_vs_test(daily, "E1", a.n_boot)
     if lv:
-        lines += ["\n== E7: E1 ở giai đoạn leak so với test (accuracy leak - test)",
+        lines += ["\n== E7: E1 in the leak period vs. test (accuracy leak - test)",
                   "  " + ", ".join(f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}" for k, v in lv.items())]
-    if ref != m and (data.HIST / "llm" / "runs" / ref / "E1.jsonl").exists() and "E1" in daily:
+    if ref and ref != m and (data.HIST / "llm" / "runs" / ref / "E1.jsonl").exists() and "E1" in daily:
         Rr = load_runs(ref).get("E1")
         common = daily.index[daily.E1.notna() & daily.label.notna()].intersection(Rr.index)
         if len(common) >= 14:
             pc = paired(common, daily.label.loc[common], daily.E1.loc[common], Rr.pred.loc[common], a.n_boot)
-            lines += [f"\n== E1: {m} - {ref} trên {len(common)} ngày chung ({common.min():%Y-%m-%d} -> {common.max():%Y-%m-%d})",
+            lines += [f"\n== E1: {m} - {ref} on {len(common)} common days ({common.min():%Y-%m-%d} -> {common.max():%Y-%m-%d})",
                       "  " + ", ".join(f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}" for k, v in pc.items())]
     rep = "\n".join(lines)
     (out / "report.txt").write_text(rep, encoding="utf-8")

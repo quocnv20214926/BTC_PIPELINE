@@ -11,7 +11,7 @@ M5 = 300_000
 
 class NewSourceTests(unittest.TestCase):
     def test_window_kinds_unchanged(self):
-        # Thu thập thêm nguồn mới không được làm thay đổi cách tạo feature window.
+        # Collecting additional new sources must not change how feature windows are built.
         self.assertEqual(KINDS_BY_TIMEFRAME['5m'], ('candle', 'ratio', 'taker'))
         self.assertIn('oi', COLLECT_KINDS_BY_TIMEFRAME['5m'])
         self.assertIn('funding', COLLECT_KINDS_BY_TIMEFRAME['1h'])
@@ -72,14 +72,14 @@ class StrategySourceTests(unittest.TestCase):
             validate(premium('5m', bad, 'test', 'live', received=t + M5 + 1000))
 
     def test_rest_rows_build_training_positioning_table(self):
-        """REST (timestamp = create_time) -> cùng bảng như dữ liệu data.binance.vision sau 2024-03-04."""
+        """REST (timestamp = create_time) -> same table as the data.binance.vision data after 2024-03-04."""
         import sys
         from pathlib import Path
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'model_training'))
         import positioning_data as pdm
         t0 = pdm.CUTOVER_MS + 100 * M5
         grid = np.arange(t0, t0 + 10 * M5, M5)
-        ts = [t0 + i * M5 for i in range(10) if i != 4]                        # thiếu 1 dòng -> giữ giá trị cũ
+        ts = [t0 + i * M5 for i in range(10) if i != 4]                        # one row missing -> keep the previous value
         oi = [{'timestamp': t, 'sumOpenInterest': 1000 + i, 'sumOpenInterestValue': 0} for i, t in enumerate(ts)]
         ls = [{'timestamp': t, 'longShortRatio': 1.1} for t in ts]
         prem = [[int(t), 0.0001, 0.0002, 0.0, 0.00015] for t in grid]

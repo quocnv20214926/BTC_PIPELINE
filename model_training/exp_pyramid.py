@@ -1,17 +1,17 @@
-"""Thử luật "chỉ vào thêm lệnh khi các lệnh đang mở có tổng lãi > 0" cho touch_direction_h1_v2 (yêu cầu 2026-11-29).
+"""Test the rule "only open an additional trade when the currently open trades have total profit > 0" for touch_direction_h1_v2 (requested 2026-11-29).
 
-Luật:
-  - Không có lệnh mở -> vào bình thường.
-  - Có lệnh mở -> chỉ vào thêm nếu tổng lãi / lỗ chưa chốt (R, theo close nến 5m cuối cùng trước giờ quyết định) của
-    các lệnh ĐÃ KHỚP > 0. Lệnh limit đang chờ khớp không có lãi / lỗ; nếu chỉ có lệnh chờ thì không vào thêm.
-  - Giữ nguyên: tối đa 5 lệnh mở, cách nhau >= 1 giờ, cách vào / thoát lệnh (TP = SL = b, tối đa 9h, limit pullback).
-Mốc so sánh: gốc (select_trades) và "tối đa 1 lệnh" (tham khảo, không chọn).
-Tín hiệu: cache walk-forward (dev, test) như exp_exec_variants.py; từ 2026-10-08 dùng bundle live như backtest_recent.py.
+Rule:
+  - No open trade -> enter normally.
+  - Open trades exist -> only enter another if the total unrealised profit / loss (R, at the close of the last 5m candle before the decision hour) of the
+    FILLED trades is > 0. A limit order still waiting has no profit / loss; if there are only pending orders, do not enter another.
+  - Unchanged: at most 5 open trades, >= 1 hour apart, entry / exit method (TP = SL = b, at most 9h, limit pullback).
+Reference points: base (select_trades) and "max 1 trade" (for reference, not selectable).
+Signals: walk-forward cache (dev, test) as in exp_exec_variants.py; from 2026-10-08 the live bundle as in backtest_recent.py.
 
-Chạy từ gốc BTC_PIPELINE:
+Run from the BTC_PIPELINE root:
     python model_training/exp_pyramid.py --check-only
     python model_training/exp_pyramid.py
-Kết quả: artifacts/1h_strategy_v2/exp_pyramid/{report.txt, results.csv}
+Output: artifacts/1h_strategy_v2/exp_pyramid/{report.txt, results.csv}
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ DEV_YEARS = (2022, 2023, 2024)
 
 
 def select_rule(S: pd.DataFrame, cfg, c5_t: np.ndarray, c5_close: np.ndarray, rule: str) -> np.ndarray:
-    """rule: 'base' (= st.select_trades), 'profit' (chỉ thêm khi tổng lãi > 0), 'max1'."""
+    """rule: 'base' (= st.select_trades), 'profit' (add only when total profit > 0), 'max1'."""
     t = S.t_ns.to_numpy(np.int64)
     dec = t + H_NS
     ent, ex = S.entry_ns.to_numpy(np.int64), S.exit_ns.to_numpy(np.int64)
@@ -51,8 +51,8 @@ def select_rule(S: pd.DataFrame, cfg, c5_t: np.ndarray, c5_close: np.ndarray, ru
         if len(opens) >= cap or t[k] - last < gap:
             continue
         if rule == "profit" and opens:
-            i = np.searchsorted(c5_t, dec[k]) - 1                    # nến 5m cuối cùng mở trước giờ quyết định
-            mark_t = c5_t[i] + 300_000_000_000                        # close của nến đó có lúc mark_t
+            i = np.searchsorted(c5_t, dec[k]) - 1                    # the last 5m candle opened before the decision hour
+            mark_t = c5_t[i] + 300_000_000_000                        # the close of that candle is available at mark_t
             filled = [j for j in opens if ent[j] < mark_t]
             if not filled:
                 continue
@@ -103,21 +103,21 @@ def main():
     W = pd.read_csv(V2 / "walkforward_signals.csv")
     start_recent = pd.to_datetime(W.timestamp.iloc[-1], utc=True) + pd.Timedelta(hours=1)
 
-    # ---------------- kiểm tra: rule 'base' phải khớp select_trades / file gốc
+    # ---------------- check: rule 'base' must match select_trades / the original file
     rows_dev = ev.signal_rows(P_dev, cfg)
     T0 = run(D, rows_dev, cfg, "base", c5, dev_end)
-    say(f"Kiểm tra dev: gốc {len(T0)} lệnh, tổng R {T0.R.sum():.2f} (dev/trades.csv: 571 lệnh, 119.69R)")
+    say(f"Dev check: base {len(T0)} trades, total R {T0.R.sum():.2f} (dev/trades.csv: 571 trades, 119.69R)")
     rows_t = ev.signal_rows(P_test, cfg)
     rows_t = rows_t[rows_t.t_ns < start_recent.value]
     Tt = run(D, rows_t, cfg, "base", c5)
-    say(f"Kiểm tra test: gốc {len(Tt)} lệnh, tổng R {Tt.R.sum():.2f} (backtest_trades.csv: 376 lệnh, 80.45R)")
+    say(f"Test check: base {len(Tt)} trades, total R {Tt.R.sum():.2f} (backtest_trades.csv: 376 trades, 80.45R)")
     S = st.simulate(D, rows_t, cfg)
     same = bool((select_rule(S, cfg, *c5, "base") == st.select_trades(S, cfg.max_positions, cfg.min_gap_bars)).all())
-    say(f"Kiểm tra luật 'base' = st.select_trades: {same}")
+    say(f"Check rule 'base' = st.select_trades: {same}")
     if a.check_only:
         return
 
-    # ---------------- tín hiệu giai đoạn mới từ bundle (như backtest_recent)
+    # ---------------- signals of the new period from the bundle (as in backtest_recent)
     import backtest_recent as br
     b = st.load_bundle(str(V2 / "models_final.joblib"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
@@ -134,27 +134,27 @@ def main():
 
     res = []
     seeds = [f"_s{s}" for s in cfg.seeds]
-    for rule, label in (("base", "gốc (tối đa 5)"), ("profit", "chỉ thêm khi đang lãi"), ("max1", "tối đa 1 lệnh (tham khảo)")):
+    for rule, label in (("base", "base (max 5)"), ("profit", "add only when in profit"), ("max1", "max 1 trade (reference)")):
         T = run(D, rows_dev, cfg, rule, c5, dev_end)
         yr = pd.to_datetime(T.t_ns, utc=True).dt.year
-        r = {"luật": label, "giai đoạn": "dev 2022-2024", **summary(cfg, T)}
+        r = {"rule": label, "phase": "dev 2022-2024", **summary(cfg, T)}
         for y in DEV_YEARS:
-            r[f"R/lệnh {y}"] = float(T.R[yr == y].mean())
-            r[f"lệnh {y}"] = int((yr == y).sum())
+            r[f"R/trade {y}"] = float(T.R[yr == y].mean())
+            r[f"trades {y}"] = int((yr == y).sum())
         sr = [float(run(D, ev.signal_rows(P_dev, cfg, s), cfg, rule, c5, dev_end).R.mean()) for s in seeds]
-        r["seed TB"], r["seed tệ nhất"] = float(np.mean(sr)), float(np.min(sr))
+        r["seed mean"], r["worst seed"] = float(np.mean(sr)), float(np.min(sr))
         res.append(r)
         Ta = run(D, rows_all, cfg, rule, c5)
         for per, m in (("test 2025 -> 2026-10-08", Ta.t_ns < start_recent.value),
-                       ("mới 2026-10-08 -> hết", Ta.t_ns >= start_recent.value), ("test + mới", np.ones(len(Ta), bool))):
-            res.append({"luật": label, "giai đoạn": per, **summary(cfg, Ta[m].reset_index(drop=True))})
+                       ("new 2026-10-08 -> end", Ta.t_ns >= start_recent.value), ("test + new", np.ones(len(Ta), bool))):
+            res.append({"rule": label, "phase": per, **summary(cfg, Ta[m].reset_index(drop=True))})
     R = pd.DataFrame(res)
     R.to_csv(OUT / "results.csv", index=False)
-    cols = ["luật", "giai đoạn", "trades", "win_rate", "R_per_trade", "total_R", "max_dd_R", "equity_multiple", "max_dd_pct",
-            "negative_quarters", "seed TB", "seed tệ nhất", "R/lệnh 2022", "R/lệnh 2023", "R/lệnh 2024", "lệnh 2022",
-            "lệnh 2023", "lệnh 2024"]
-    for per in R["giai đoạn"].unique():
-        X = R[R["giai đoạn"] == per]
+    cols = ["rule", "phase", "trades", "win_rate", "R_per_trade", "total_R", "max_dd_R", "equity_multiple", "max_dd_pct",
+            "negative_quarters", "seed mean", "worst seed", "R/trade 2022", "R/trade 2023", "R/trade 2024", "trades 2022",
+            "trades 2023", "trades 2024"]
+    for per in R["phase"].unique():
+        X = R[R["phase"] == per]
         say(f"\n== {per}")
         say(X[[c for c in cols if c in X and X[c].notna().any()]].round(3).to_string(index=False))
     (OUT / "report.txt").write_text("\n".join(lines), encoding="utf-8")
