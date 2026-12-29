@@ -77,6 +77,7 @@ class StrategyConfig:
     last_test_quarter: str | None = None        # None = until the end of the data
     val_quarters: int = 2
     val_es_frac: float = 0.5
+    embargo_hours: int = 0                               # optional post-purge embargo between train/es and es/cal (0 = locked default)
     seeds: tuple[int, ...] = (1000, 1001, 1002, 1003, 1004)
     # touch
     horizon_hours: int = 8
@@ -328,8 +329,9 @@ def fold_split(D: Data, q: pd.Period, cfg: StrategyConfig, test_end_ns: int | No
     qs = _ns(q.start_time)
     qe = _ns((q + 1).start_time) if test_end_ns is None else test_end_ns
     vs = _ns((q - cfg.val_quarters).start_time)
+    emb = max(0, int(getattr(cfg, "embargo_hours", 0))) * 60 * NS_MIN
     ids = np.arange(len(ts))
-    train = ids[(end < vs) & (ts >= _ns(cfg.data_start))]
+    train = ids[(end < vs - emb) & (ts >= _ns(cfg.data_start))]
     val = ids[(ts >= vs) & (end < qs)]
     test = ids[(ts >= qs) & (ts < qe)]
     window = ids[(ts >= qs - cfg.dir_window_days * NS_DAY) & (ts < qe)]
@@ -337,7 +339,7 @@ def fold_split(D: Data, q: pd.Period, cfg: StrategyConfig, test_end_ns: int | No
         raise ValueError(f"{q}: insufficient data (train {len(train)}, val {len(val)}, test {len(test)})")
     c = int(len(val) * cfg.val_es_frac)
     es, cal = val[:c], val[c:]
-    es = es[end[es] < ts[cal[0]]]
+    es = es[end[es] < ts[cal[0]] - emb]
     return {"q": q, "train": train, "es": es, "cal": cal, "test": test, "window": window,
             "test_start_ns": qs, "test_end_ns": qe}
 
@@ -853,8 +855,10 @@ def trades_table(S: pd.DataFrame) -> pd.DataFrame:
 def equity_curve(T: pd.DataFrame, risk: float) -> pd.DataFrame:
     if T.empty:
         return pd.DataFrame(columns=["time", "equity"])
+    # Entry (kd=0) before exit (kd=1) on equal 5m bar open timestamps so an intrabar exit within [t, t+5m)
+    # cannot size a new trade entering at open t (and same-bar entry+exit books risk before closing).
     ev = sorted([(int(r.entry_ns), 0, i) for i, r in T.iterrows()] + [(int(r.exit_ns), 1, i) for i, r in T.iterrows()],
-                key=lambda x: (x[0], -x[1]))
+                key=lambda x: (x[0], x[1]))
     eq, at_risk, curve = 1.0, {}, []
     for tt, kd, i in ev:
         if kd == 0:

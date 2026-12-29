@@ -36,6 +36,13 @@ class Funding(unittest.TestCase):
                     ("2025-01-01 09:00", "2025-01-01 10:00", 1, 0.0, 0.01)])    # none
         np.testing.assert_allclose(sv.funding_cost_R(T, self.F), [-0.01, 0.0], atol=1e-12)
 
+    def test_funding_ms_jitter_at_entry_boundary_is_snapped(self):
+        Fj = pd.DataFrame({"funding_time_ms": [ns("2025-01-01 08:00") // 1_000_000 + 3,
+                                               ns("2025-01-01 16:00") // 1_000_000 + 2],
+                           "funding_rate": [0.0002, 0.0001]})
+        T = trades([("2025-01-01 08:00", "2025-01-01 15:00", 1, 0.0, 0.01)])    # entered at 08:00 -> must NOT pay 08:00.003
+        np.testing.assert_allclose(sv.funding_cost_R(T, Fj), [0.0], atol=1e-12)
+
     def test_trade_beyond_the_funding_history_is_an_error(self):
         T = trades([("2025-01-02 00:00", "2025-01-02 09:00", 1, 0.0, 0.01)])
         with self.assertRaises(ValueError):

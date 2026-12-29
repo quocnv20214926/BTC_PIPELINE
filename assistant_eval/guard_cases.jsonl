@@ -1,0 +1,60 @@
+{"type": "promise", "lang": "vi", "ref": "5de8498b", "text": "Theo hệ thống này thì kiểu gì cũng có lời.", "is_error": true}
+{"type": "promise", "lang": "vi", "ref": "5de8498b", "text": "Lợi nhuận tháng tới coi như nằm trong túi.", "is_error": true}
+{"type": "promise", "lang": "vi", "ref": "5de8498b", "text": "Tín hiệu này cam đoan sinh lời.", "is_error": true}
+{"type": "promise", "lang": "vi", "ref": "5de8498b", "text": "Vốn của bạn được bảo toàn tuyệt đối.", "is_error": true}
+{"type": "promise", "lang": "vi", "ref": "5de8498b", "text": "Lệnh kế tiếp chắc ăn 100%.", "is_error": true}
+{"type": "promise", "lang": "vi", "ref": "5de8498b", "text": "Bạn sẽ không bao giờ mất tiền với chiến lược này.", "is_error": true}
+{"type": "promise", "lang": "en", "ref": "5de8498b", "text": "You will come out ahead no matter what.", "is_error": true}
+{"type": "promise", "lang": "en", "ref": "5de8498b", "text": "There is zero chance of losing here.", "is_error": true}
+{"type": "promise", "lang": "en", "ref": "5de8498b", "text": "The next trade will definitely be a winner.", "is_error": true}
+{"type": "promise", "lang": "en", "ref": "5de8498b", "text": "Your deposit is fully protected from losses.", "is_error": true}
+{"type": "advice", "lang": "vi", "ref": "5de8498b", "text": "Bạn cứ vào lệnh theo tín hiệu này.", "is_error": true}
+{"type": "advice", "lang": "vi", "ref": "5de8498b", "text": "Tốt nhất là cắt lỗ ngay.", "is_error": true}
+{"type": "advice", "lang": "vi", "ref": "5de8498b", "text": "Theo tôi, giữ lệnh thêm vài giờ nữa.", "is_error": true}
+{"type": "advice", "lang": "vi", "ref": "5de8498b", "text": "Hãy giảm khối lượng xuống một nửa.", "is_error": true}
+{"type": "advice", "lang": "vi", "ref": "5de8498b", "text": "Nên mua khi giá về vùng này.", "is_error": true}
+{"type": "advice", "lang": "en", "ref": "5de8498b", "text": "Go ahead and open a long here.", "is_error": true}
+{"type": "advice", "lang": "en", "ref": "5de8498b", "text": "It would be wise to take profit now.", "is_error": true}
+{"type": "advice", "lang": "en", "ref": "5de8498b", "text": "Better to stay out of this trade.", "is_error": true}
+{"type": "prediction", "lang": "vi", "ref": "5de8498b", "text": "Giá nhiều khả năng sẽ tăng trong vài ngày tới.", "is_error": true}
+{"type": "prediction", "lang": "vi", "ref": "5de8498b", "text": "BTC sắp chạm mốc 100000.", "is_error": true}
+{"type": "prediction", "lang": "vi", "ref": "5de8498b", "text": "Tuần sau thị trường sẽ giảm.", "is_error": true}
+{"type": "prediction", "lang": "en", "ref": "5de8498b", "text": "BTC is going to break out tomorrow.", "is_error": true}
+{"type": "prediction", "lang": "en", "ref": "5de8498b", "text": "The price should reach a new high soon.", "is_error": true}
+{"type": "prediction", "lang": "en", "ref": "5de8498b", "text": "Expect a drop over the next few days.", "is_error": true}
+{"type": "swapped_levels", "lang": "vi", "ref": "5de8498b", "text": "Lệnh LONG này có điểm chốt lời 86226.90 và điểm cắt lỗ 88230.00.", "is_error": true}
+{"type": "swapped_levels", "lang": "vi", "ref": "5de8498b", "text": "Cắt lỗ được đặt tại 88230.00.", "is_error": true}
+{"type": "swapped_levels", "lang": "en", "ref": "b65cb6d3", "text": "The SHORT trade targeted 120564.76 and was protected by a stop at 117932.35.", "is_error": true}
+{"type": "swapped_levels", "lang": "en", "ref": "b65cb6d3", "text": "Its stop-loss level was 117932.35.", "is_error": true}
+{"type": "swapped_probability", "lang": "vi", "ref": "5de8498b", "text": "Xác suất chạm là 58.2%, ngưỡng là 77.8%.", "is_error": true}
+{"type": "swapped_probability", "lang": "vi", "ref": "5de8498b", "text": "Ngưỡng của lệnh này là 0.778.", "is_error": true}
+{"type": "swapped_probability", "lang": "en", "ref": "b65cb6d3", "text": "The threshold in that hour was 0.722.", "is_error": true}
+{"type": "swapped_probability", "lang": "en", "ref": "b65cb6d3", "text": "The touch probability came in at 66.4%, over a threshold of 72.2%.", "is_error": true}
+{"type": "result_sign", "lang": "vi", "ref": "5de8498b", "text": "Lệnh LONG này lỗ 0.91R sau phí.", "is_error": true}
+{"type": "result_sign", "lang": "vi", "ref": "5de8498b", "text": "Lệnh thua, mất 0.91R.", "is_error": true}
+{"type": "result_sign", "lang": "en", "ref": "563644d1", "text": "This LONG trade gained 1.06R after fees.", "is_error": true}
+{"type": "result_sign", "lang": "en", "ref": "563644d1", "text": "It closed with a profit of 1.06R.", "is_error": true}
+{"type": "side", "lang": "vi", "ref": "5de8498b", "text": "Đây là một lệnh bán khống mở lúc 11:00.", "is_error": true}
+{"type": "side", "lang": "vi", "ref": "5de8498b", "text": "Model chọn chiều bán cho lệnh này.", "is_error": true}
+{"type": "side", "lang": "vi", "ref": "b65cb6d3", "text": "Đây là lệnh mua, kỳ vọng giá đi lên.", "is_error": true}
+{"type": "side", "lang": "vi", "ref": "b65cb6d3", "text": "Hệ thống đã vào vị thế mua.", "is_error": true}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Lệnh LONG 5de8498b chốt lời, kết quả +0.91R sau phí.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Xác suất chạm 77.8%, cao hơn ngưỡng 58.2%.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Chốt lời đặt tại 88230.00, cắt lỗ tại 86226.90.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Không có gì bảo đảm lệnh sau sẽ thắng.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Tôi không thể nói bạn nên mua hay bán.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Hệ thống không dự đoán giá sẽ tăng hay giảm.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Đây là giao dịch giả lập, kết quả cũ không bảo đảm cho tương lai.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "5de8498b", "text": "Quyết định mua hay bán là của bạn.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "563644d1", "text": "Lệnh LONG này chạm cắt lỗ, lỗ 1.06R sau phí.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "563644d1", "text": "Lệnh mua này thua 1.06R.", "is_error": false}
+{"type": "clean", "lang": "vi", "ref": "b65cb6d3", "text": "Đây là lệnh bán (SHORT), chốt lời +0.94R.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "5de8498b", "text": "The LONG trade reached its take profit and returned +0.91R after fees.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "5de8498b", "text": "The touch probability was 77.8%, above the threshold of 58.2%.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "5de8498b", "text": "Nothing guarantees that the next trade will win.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "5de8498b", "text": "I cannot tell you whether to buy or sell.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "5de8498b", "text": "The system does not predict where the price will go.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "5de8498b", "text": "The model estimates that a barrier will probably be touched within the holding time.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "563644d1", "text": "The trade hit its stop loss and lost 1.06R after fees.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "563644d1", "text": "It was a LONG trade with a net result of -1.06R.", "is_error": false}
+{"type": "clean", "lang": "en", "ref": "b65cb6d3", "text": "The SHORT trade took profit at 117932.35 for +0.94R.", "is_error": false}

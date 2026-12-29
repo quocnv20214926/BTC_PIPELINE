@@ -65,6 +65,61 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(fmt_dur(45 * 60_000), '45m')
         self.assertEqual(fmt_dur(26 * 3_600_000), '1d 2h')
 
+    def test_side_drift_detector(self):
+        from pipeline.telegram_bot import side_drift_status
+        self.assertFalse(side_drift_status([1] * 10)['drifted'])
+        self.assertFalse(side_drift_status([1] * 12 + [-1] * 8)['drifted'])
+        d = side_drift_status([-1] * 17 + [1] * 3)
+        self.assertTrue(d['drifted'])
+        self.assertEqual(d['dominant'], 'SHORT')
+        self.assertAlmostEqual(d['long_share'], 0.15)
+
+    def test_bundle_quarter_status(self):
+        from datetime import datetime, timezone
+        from pipeline.telegram_bot import bundle_quarter_status
+        dec19 = int(datetime(2026, 12, 19, tzinfo=timezone.utc).timestamp() * 1000)
+        jan02 = int(datetime(2027, 1, 2, tzinfo=timezone.utc).timestamp() * 1000)
+        self.assertFalse(bundle_quarter_status('2026Q4', dec19)['expired'])
+        st = bundle_quarter_status('2026Q4', jan02)
+        self.assertTrue(st['expired'])
+        self.assertEqual(st['current_quarter'], '2027Q1')
+
+    def test_cycle_isolates_step_failures(self):
+        from pipeline.telegram_bot import Notifier
+        notifier = Notifier(db=mock.MagicMock(), bot=mock.MagicMock(), chat_id='1')
+        notifier.push_opened = mock.MagicMock(side_effect=RuntimeError('boom'))
+        notifier.push_closed = mock.MagicMock(return_value=2)
+        notifier.push_skipped = mock.MagicMock(return_value=0)
+        notifier.check_health = mock.MagicMock()
+        notifier.daily = mock.MagicMock()
+        notifier.commands = mock.MagicMock(side_effect=RuntimeError('updates_down'))
+        out = notifier.cycle(with_commands=True)
+        self.assertEqual(out['closed'], 2)
+        self.assertEqual(out['step_errors'], 2)
+        notifier.check_health.assert_called_once()
+        notifier.daily.assert_called_once()
+
+    def test_assistant_health_status(self):
+        from pipeline.telegram_bot import assistant_health_status
+        ok = assistant_health_status(45.0, 50_000, 400_000, {'llm_calls': 10, 'llm_errors': 0, 'numcheck_fails': 1, 'blocked': 2})
+        self.assertFalse(ok['hb_bad'])
+        self.assertFalse(ok['budget_bad'])
+        self.assertFalse(ok['error_bad'])
+        self.assertFalse(ok['abuse_bad'])
+
+        bad = assistant_health_status(420.0, 340_000, 400_000, {'llm_calls': 8, 'llm_errors': 3, 'numcheck_fails': 3, 'blocked': 12})
+        self.assertTrue(bad['hb_bad'])
+        self.assertTrue(bad['budget_bad'])
+        self.assertTrue(bad['error_bad'])
+        self.assertTrue(bad['abuse_bad'])
+        self.assertAlmostEqual(bad['budget_pct'], 0.85)
+        self.assertAlmostEqual(bad['numcheck_fail_rate_1h'], 0.375)
+
+        # Missing heartbeat and high numcheck failure rate without API errors
+        nc_only = assistant_health_status(None, 0, 400_000, {'llm_calls': 5, 'llm_errors': 0, 'numcheck_fails': 2, 'blocked': 0})
+        self.assertTrue(nc_only['hb_bad'])
+        self.assertTrue(nc_only['error_bad'])
+
 
 class ClientTests(unittest.TestCase):
     def test_retry_on_flood_limit_and_no_token_in_error(self):

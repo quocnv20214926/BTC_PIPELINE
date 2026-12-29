@@ -62,26 +62,36 @@ def _top(block: dict | None) -> list[dict]:
             for t in block.get("top", [])]
 
 
+def _utc_min(ms: int | None) -> str | None:
+    if not ms or ms < 946_684_800_000:
+        return None
+    return ms_to_dt(ms).strftime("%Y-%m-%d %H:%M")
+
+
 def build_trade_facts(trade: dict, signal: dict | None) -> dict:
     sg = (signal or {}).get("signal") or {}
     dc = (signal or {}).get("decision") or {}
     ex = (signal or {}).get("explain")
     closed = trade.get("r_net") is not None
+    p_up = sg.get("p_up")
+    conf = sg.get("conf") if sg.get("conf") is not None else (abs(p_up - 0.5) if p_up is not None else None)
     f = {
         "trade_id": trade["trade_id"][:8],
         "side": trade["side_name"],
         "status": trade["status"],
         "signal_time_utc": ms_to_dt(trade["hour_open_ms"]).strftime("%Y-%m-%d %H:%M"),
+        "entry_time_utc": _utc_min(trade.get("entry_ms")),
         "close_price": (signal or {}).get("close"),
         "p_touch": sg.get("p_touch"), "thr_touch": sg.get("thr_touch"),
-        "p_up": sg.get("p_up"), "direction_confidence": sg.get("conf"),
+        "p_up": p_up, "direction_confidence": conf,
         "thr_long": sg.get("thr_long"), "thr_short": sg.get("thr_short"),
         "b_pct": trade.get("b_pct"),
         "TP": trade.get("tp") or dc.get("tp_ref"), "SL": trade.get("sl") or dc.get("sl_ref"),
         "entry_price": trade.get("entry"), "entered_via_limit_maker": trade.get("maker"),
         "risk_per_trade": trade.get("risk_frac"),
         "rule": dc.get("rule"),
-        "result": ({"exit_price": trade.get("exit_price"), "r_gross": trade.get("r_gross"), "r_net": trade.get("r_net"),
+        "result": ({"exit_time_utc": _utc_min(trade.get("exit_close_ms") or trade.get("exit_ms")),
+                    "exit_price": trade.get("exit_price"), "r_gross": trade.get("r_gross"), "r_net": trade.get("r_net"),
                     "pct_of_account": trade.get("pnl_pct")} if closed else None),
         "explanation": ({"touch": _top(ex.get("touch")), "direction": _top(ex.get("direction")),
                          "note": ex.get("note")} if ex else None),

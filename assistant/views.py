@@ -54,7 +54,12 @@ def overview(store, settings) -> dict:
     st = store.state() or {}
     allt = store.trades(None)
     first = store.first_signal_ms()
-    return {"price": px[0] if px else None, "price_ms": px[1] if px else None, "equity": st.get("equity"),
+    if settings.paper_since:
+        from datetime import datetime, timezone
+        first = int(datetime.fromisoformat(settings.paper_since).replace(tzinfo=timezone.utc).timestamp() * 1000)
+    eq = st.get("equity")
+    return {"price": px[0] if px else None, "price_ms": px[1] if px else None, "equity": eq,
+            "equity_usd": round(float(eq) * settings.account_usdt, 2) if eq is not None else None,
             "paper_since_ms": first, "trades_total": len([t for t in allt if t["status"] != "CANCELLED"]),
             "open_trades": len([t for t in allt if t["status"] in ("OPEN", "PENDING")]),
             "open_exposure_pct": round(sum(_position_pct(t, settings) or 0 for t in allt if t["status"] in ("OPEN", "PENDING")), 2), "account_usdt": settings.account_usdt,

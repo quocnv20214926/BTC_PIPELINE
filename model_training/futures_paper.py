@@ -110,8 +110,11 @@ def run(D: st.Data, rows: pd.DataFrame, cfg: st.StrategyConfig, fp: FuturesParam
     rows = rows.sort_values("t_ns").reset_index(drop=True)
     fund_t = fund_r = np.array([])
     if fp.funding and funding is not None:
-        f = pd.DataFrame({"t": funding.funding_time_ms.to_numpy(np.int64) * 10**6,
-                          "r": pd.to_numeric(funding.funding_rate).to_numpy()}).sort_values("t")
+        raw_ms = funding.funding_time_ms.to_numpy(np.int64)
+        nearest = ((raw_ms + 1_800_000) // 3_600_000) * 3_600_000
+        snapped = np.where(np.abs(raw_ms - nearest) <= 60_000, nearest, raw_ms)
+        f = pd.DataFrame({"t": snapped * 10**6,
+                          "r": pd.to_numeric(funding.funding_rate).to_numpy()}).sort_values("t").drop_duplicates("t", keep="last")
         fund_t, fund_r = f.t.to_numpy(), f.r.to_numpy()
     maxb, gap_ns = cfg.max_hold_hours * 12, cfg.min_gap_bars * st.BAR_MIN * NS_MIN
     dec = rows.t_ns.to_numpy(np.int64) + st.BAR_MIN * NS_MIN

@@ -1,0 +1,394 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": true,
+  "panels": [
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0 },
+              { "color": "orange", "value": 180 },
+              { "color": "red", "value": 300 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE((SELECT ROUND(EXTRACT(EPOCH FROM (now() - updated_at))) FROM assistant_heartbeat WHERE service='assistant'), -1) AS \"Heartbeat Age (s)\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Assistant Heartbeat Age",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS \"Q&A (24h)\" FROM assistant_qa_log WHERE created_at >= now() - interval '24 hours'",
+          "refId": "A"
+        }
+      ],
+      "title": "Q&A Requests (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 80 },
+              { "color": "red", "value": 95 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT ROUND(100.0 * COALESCE((SELECT tokens_in + tokens_out FROM assistant_usage WHERE day = CURRENT_DATE), 0) / GREATEST(COALESCE((SELECT (details->>'daily_token_budget')::numeric FROM assistant_heartbeat WHERE service='assistant'), 400000), 1), 1) AS \"Daily Budget %\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Daily Token Budget Used",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 5000 },
+              { "color": "red", "value": 10000 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(ROUND(percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)), 0) AS \"P95 Latency (ms)\" FROM assistant_qa_log WHERE created_at >= now() - interval '24 hours' AND mode = 'llm'",
+          "refId": "A"
+        }
+      ],
+      "title": "LLM P95 Latency (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 },
+              { "color": "red", "value": 3 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE (flags ? 'llm_error') OR (flags->>'numbers_ok' = 'false')) AS \"Errors / NumFails\" FROM assistant_qa_log WHERE created_at >= now() - interval '24 hours'",
+          "refId": "A"
+        }
+      ],
+      "title": "API Errors & NumFails (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 70 },
+              { "color": "green", "value": 85 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "id": 6,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(ROUND(100.0 * count(*) FILTER (WHERE feedback > 0) / NULLIF(count(*) FILTER (WHERE feedback IN (-1, 1)), 0), 1), 100) AS \"Positive Feedback %\" FROM assistant_qa_log WHERE created_at >= now() - interval '30 days'",
+          "refId": "A"
+        }
+      ],
+      "title": "User Feedback Positive (30d)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "bars", "fillOpacity": 75, "stacking": { "group": "A", "mode": "normal" } }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 7,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('hour', created_at) AS time, count(*) FILTER (WHERE mode = 'llm' AND NOT (flags ? 'llm_error')) AS \"LLM Verified\", count(*) FILTER (WHERE mode = 'template' AND NOT (flags ? 'llm_error')) AS \"Template Fallback\", count(*) FILTER (WHERE mode = 'blocked') AS \"Blocked (Guard)\", count(*) FILTER (WHERE flags ? 'llm_error') AS \"LLM API Error\" FROM assistant_qa_log WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Hourly Request Volume by Execution Mode",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "unit": "ms",
+          "custom": { "drawStyle": "line", "fillOpacity": 15, "lineWidth": 2 }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 8,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('hour', created_at) AS time, ROUND(percentile_cont(0.50) WITHIN GROUP (ORDER BY latency_ms)) AS \"P50 (ms)\", ROUND(percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)) AS \"P95 (ms)\" FROM assistant_qa_log WHERE $__timeFilter(created_at) AND mode = 'llm' GROUP BY 1 ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "LLM Response Latency (P50 / P95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "drawStyle": "bars", "fillOpacity": 70, "stacking": { "group": "A", "mode": "normal" } }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 9,
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamptz AS time, tokens_in AS \"Input Tokens\", tokens_out AS \"Output Tokens\" FROM assistant_usage WHERE day >= CURRENT_DATE - interval '30 days' ORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "Daily Token Consumption (30d)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "thresholds" } },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 10,
+      "options": { "showHeader": true },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT flag_name AS \"Guard / Telemetry Event\", cnt AS \"Count (7d)\" FROM (SELECT 'numcheck_rejected (numbers_ok=false)' AS flag_name, count(*) FILTER (WHERE flags->>'numbers_ok' = 'false') AS cnt FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'output_safety_blocked (advice/side/leak)', count(*) FILTER (WHERE jsonb_array_length(COALESCE(flags->'output_flags', '[]'::jsonb)) > 0) FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'prompt_injection_blocked', count(*) FILTER (WHERE flags->>'injection' = 'true') FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'internal_probe_blocked', count(*) FILTER (WHERE flags->>'internal' = 'true') FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'rate_limited', count(*) FILTER (WHERE flags->>'rate_limited' = 'true') FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'llm_api_error_fallback', count(*) FILTER (WHERE flags ? 'llm_error') FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'max_iterations_exhausted', count(*) FILTER (WHERE flags->>'max_iter_hit' = 'true') FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'tool_call_errors', COALESCE(sum(NULLIF(flags->>'tool_errors', '')::int), 0) FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'invalid_kb_citations', count(*) FILTER (WHERE jsonb_array_length(COALESCE(flags->'invalid_citations', '[]'::jsonb)) > 0) FROM assistant_qa_log WHERE created_at >= now() - interval '7 days' UNION ALL SELECT 'budget_exhausted_fallback', count(*) FILTER (WHERE flags->>'budget_exhausted' = 'true') FROM assistant_qa_log WHERE created_at >= now() - interval '7 days') t ORDER BY cnt DESC, flag_name",
+          "refId": "A"
+        }
+      ],
+      "title": "Guardrail & Telemetry Events Breakdown (7d)",
+      "type": "table"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "gridPos": { "h": 9, "w": 16, "x": 0, "y": 20 },
+      "id": 11,
+      "options": { "showHeader": true },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT created_at AS \"Time (UTC)\", mode AS \"Mode\", latency_ms AS \"ms\", (tokens_in + tokens_out) AS \"Tokens\", feedback AS \"FB\", left(question, 90) AS \"Question (Redacted)\", flags::text AS \"Flags\" FROM assistant_qa_log WHERE mode = 'blocked' OR (flags ? 'llm_error') OR (flags->>'numbers_ok' = 'false') OR jsonb_array_length(COALESCE(flags->'output_flags', '[]'::jsonb)) > 0 OR (flags->>'max_iter_hit' = 'true') OR feedback = -1 ORDER BY created_at DESC LIMIT 25",
+          "refId": "A"
+        }
+      ],
+      "title": "Recent Flagged, Failed, or Negative-Feedback Q&A (PII Redacted)",
+      "type": "table"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "postgres-market" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "gridPos": { "h": 9, "w": 8, "x": 16, "y": 20 },
+      "id": 12,
+      "options": { "showHeader": true },
+      "targets": [
+        {
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT tool_name AS \"Read-Only Tool\", count(*) AS \"Calls (7d)\" FROM assistant_qa_log, jsonb_array_elements_text(tools) AS tool_name WHERE created_at >= now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Read-Only Tool Invocation Breakdown (7d)",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["btc", "assistant", "llmops", "safety"],
+  "templating": { "list": [] },
+  "time": { "from": "now-7d", "to": "now" },
+  "timepicker": {},
+  "timezone": "utc",
+  "title": "BTC Guarded LLM Assistant — LLMOps & Safety",
+  "uid": "btc-assistant-overview",
+  "version": 1
+}

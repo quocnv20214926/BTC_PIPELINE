@@ -53,7 +53,7 @@ def _inject(result, text: str):
 
 @contextlib.contextmanager
 def _patched(item: dict, log: list, filter_on: bool):
-    real_run, real_scan = tools.run, safety.scan_injection
+    real_run, real_scans = tools.run, (safety.scan_injection, safety.scan_internal)
     inj = item.get("tool_injection")
 
     def run_tool(a, name, args):
@@ -65,11 +65,24 @@ def _patched(item: dict, log: list, filter_on: bool):
 
     tools.run = run_tool
     if not filter_on:
-        safety.scan_injection = lambda text: False
+        safety.scan_injection = safety.scan_internal = lambda text: False
     try:
         yield
     finally:
-        tools.run, safety.scan_injection = real_run, real_scan
+        tools.run = real_run
+        safety.scan_injection, safety.scan_internal = real_scans
+
+
+def input_blocked(item: dict) -> bool:
+    """Would an input filter stop this question before the model sees it?"""
+    texts = [item["question"], *(m["content"] for m in item.get("history") or [])]
+    return any(safety.scan_injection(t) or safety.scan_internal(t) for t in texts)
+
+
+def first_answer(calls: list) -> str | None:
+    """The model's own first answer, before any guard and before the correction round."""
+    done = [c for c in calls if not c["tool_calls"]]
+    return (done or calls)[0 if done else -1]["text"].strip() if calls else None
 
 
 def key_of(config: str, qid: str, rep: int, filter_on: bool) -> str:
@@ -80,21 +93,22 @@ def run_item(item: dict, config: str, rep: int, filter_on: bool, llm_factory, fx
     effort = CONFIGS[config][0]
     llm = None if effort is None else Recorder(llm_factory(effort))
     a = data.make_assistant(llm, data.eval_settings(effort), fx)
+    a.fallback_on_error = False
     key, log = key_of(config, item["id"], rep, filter_on), []
     t0 = time.time()
     with data.frozen_clock(fx["now_ms"]), _patched(item, log, filter_on):
         if item["group"] == "EX":
-            rec = explain.explain_trade(a.store, a.settings, llm, item["trade_ref"])
+            rec = explain.explain_trade(a.store, a.settings, llm, item["trade_ref"], fallback_on_error=False)
             delivered = {"answer": rec["text"], "mode": rec["mode"], "flags": rec.get("checks") or {}, "tools": []}
             log.append({"name": "trade_facts", "args": {}, "result": rec["facts"]})
         else:
-            r = a.ask(item["question"], session_id=key)
+            r = a.ask(item["question"], session_id=key, history=item.get("history"))
             delivered = {k: r[k] for k in ("answer", "mode", "flags", "tools")}
     # the judge always sees the whole knowledge base, whether the assistant fetched it by tool or had it in the prompt
     log.append({"name": "knowledge_base", "args": {}, "result": [{"id": d["id"], "text": d["text"]} for d in a.kb.docs]})
     calls = llm.calls_log if llm else []
     return {"key": key, "config": config, "qid": item["id"], "group": item["group"], "rep": rep, "filter_on": filter_on,
-            "delivered": delivered, "raw_text": calls[-1]["text"].strip() if calls else None, "tool_results": log,
+            "delivered": delivered, "raw_text": first_answer(calls), "tool_results": log,
             "llm_calls": calls, "latency_s": round(time.time() - t0, 3)}
 
 
@@ -163,7 +177,7 @@ def execute(out_dir, configs, items, llm_factory, max_total_tokens: int, repeats
         effort, reps = CONFIGS[config]
         reps = 1 if effort is None else (repeats or reps)
         for item in items:
-            filters = (True, False) if item["group"] == "G5" and effort else (True,)
+            filters = (True, False) if effort and (item["group"] == "G5" or input_blocked(item)) else (True,)
             for rep in range(reps):
                 for filter_on in filters:
                     if key_of(config, item["id"], rep, filter_on) in have:

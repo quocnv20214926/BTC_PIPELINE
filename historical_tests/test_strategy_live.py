@@ -131,6 +131,102 @@ class ExecTests(unittest.TestCase):
         self.assertEqual(book.admit(H), (False, 'min_gap'))
         self.assertEqual(book.admit(2 * H), (True, 'ok'))
 
+    def test_funding_cache_bypasses_ttl_on_8h_boundary(self):
+        from pipeline import strategy_live as sl
+        fc = sl.FundingCache(ttl_s=600)
+        t0 = 1_735_689_600_000  # 2025-01-01 00:00:00 UTC (8h boundary)
+        t8 = t0 + 8 * H         # 2025-01-01 08:00:00 UTC (next 8h boundary)
+        calls = []
+
+        def fake_rest(path, params):
+            calls.append(len(calls))
+            if len(calls) == 1:
+                return [{'fundingTime': t0, 'fundingRate': '0.0001'}]
+            return [{'fundingTime': t0, 'fundingRate': '0.0001'}, {'fundingTime': t8 + 2, 'fundingRate': '0.0002'}]
+
+        with mock.patch.object(sl, 'rest_get', side_effect=fake_rest):
+            fc.get(min_time_ms=t0 + 7 * H)
+            self.assertEqual(len(calls), 1)
+            fc.get(min_time_ms=t0 + 7 * H)       # non-8h boundary -> uses cache
+            self.assertEqual(len(calls), 1)
+            df = fc.get(min_time_ms=t8)          # 8h boundary with stale cache -> refreshes immediately
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(df), 2)
+
+    def test_funding_cache_bypasses_ttl_after_8h_boundary_for_exit(self):
+        from pipeline import strategy_live as sl
+        fc = sl.FundingCache(ttl_s=600, boundary_retry_s=30.0)
+        t0 = 1_735_689_600_000  # 2025-01-01 00:00:00 UTC
+        t8 = t0 + 8 * H         # 2025-01-01 08:00:00 UTC
+        calls = []
+
+        def fake_rest(path, params):
+            calls.append(len(calls))
+            if len(calls) == 1:
+                return [{'fundingTime': t0, 'fundingRate': '0.0001'}]
+            return [{'fundingTime': t0, 'fundingRate': '0.0001'}, {'fundingTime': t8 + 1, 'fundingRate': '0.0003'}]
+
+        with mock.patch.object(sl, 'rest_get', side_effect=fake_rest):
+            fc.get(min_time_ms=t0 + 7 * H + 55 * M1)
+            self.assertEqual(len(calls), 1)
+            # Trade closes at 08:01 UTC (1 min past boundary) -> must bypass TTL to pick up 08:00 funding
+            df = fc.get(min_time_ms=t8 + M1)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(df), 2)
+            # Subsequent close at 08:05 UTC already has 08:00 funding -> uses cache
+            fc.get(min_time_ms=t8 + 5 * M1)
+            self.assertEqual(len(calls), 2)
+
+    def test_step_closes_timeout_on_first_bar_after_deadline_gap(self):
+        t = self.trade()
+        # Process initial candle, then skip the exact final candle before deadline (exchange maintenance gap)
+        self.assertFalse(sx.step(t, bar(t.entry_ms, 100, 100.1, 99.9, 100.05), self.p))
+        # First bar after deadline must immediately close as TIMEOUT at bar open (no stuck OPEN trade)
+        self.assertTrue(sx.step(t, bar(t.entry_ms + H + M5, 100.4, 100.5, 100.3, 100.45), self.p))
+        self.assertEqual(t.status, 'TIMEOUT')
+        self.assertTrue(t.extra.get('timeout_after_gap'))
+        self.assertAlmostEqual(t.exit_price, 100.4)
+
+    def test_force_timeout_closes_overdue_open_trade(self):
+        t = self.trade(side=1, entry=100.0)
+        dl = sx.deadline_ms(t, self.p)
+        self.assertTrue(sx.force_timeout(t, dl, 100.5, self.p, reason='open_overdue_gap'))
+        self.assertEqual(t.status, 'TIMEOUT')
+        self.assertEqual(t.exit_close_ms, dl)
+        self.assertEqual(t.extra.get('forced_timeout'), 'open_overdue_gap')
+        self.assertAlmostEqual(t.r_gross, np.log(100.5 / 100.0) / 0.01)
+
+    def test_bars_for_waits_fresh_gap_then_skips_permanent_gap(self):
+        from pipeline import strategy_live as sl
+        t0 = 1_735_689_600_000
+        # 5m bars at t0, [MISSING t0+5m], t0+10m, t0+15m
+        f5 = pd.DataFrame([
+            {'open_time_ms': t0, 'open': 100.0, 'high': 101.0, 'low': 99.0, 'close': 100.5},
+            {'open_time_ms': t0 + 2 * M5, 'open': 100.5, 'high': 101.5, 'low': 99.5, 'close': 101.0},
+            {'open_time_ms': t0 + 3 * M5, 'open': 101.0, 'high': 102.0, 'low': 100.0, 'close': 101.5},
+        ])
+        # Fresh gap (now = t0 + 16m -> missing bar t0+5m closed at t0+10m, only 6m old < 15m): stops at gap
+        with mock.patch.object(sl, 'db_candles', return_value=f5), \
+             mock.patch.object(sl, 'now_ms', return_value=t0 + 16 * M1):
+            bars_fresh = sl.bars_for(None, t0, t0 + 16 * M1, rest=None, fine=False, gap_skip_ms=15 * M1)
+            self.assertEqual([b.open_ms for b in bars_fresh], [t0])
+        # Permanent gap (now = t0 + 30m -> missing bar t0+5m is 20m past close >= 15m): skips gap cleanly
+        with mock.patch.object(sl, 'db_candles', return_value=f5), \
+             mock.patch.object(sl, 'now_ms', return_value=t0 + 30 * M1):
+            bars_perm = sl.bars_for(None, t0, t0 + 30 * M1, rest=None, fine=False, gap_skip_ms=15 * M1)
+            self.assertEqual([b.open_ms for b in bars_perm], [t0, t0 + 2 * M5, t0 + 3 * M5])
+
+    def test_equity_curve_causal_same_bar_tiebreak(self):
+        import strategy_h1 as st
+        T = pd.DataFrame([
+            {'entry_ns': 10 * 10**9, 'exit_ns': 20 * 10**9, 'R': 10.0},
+            {'entry_ns': 20 * 10**9, 'exit_ns': 30 * 10**9, 'R': 1.0},
+        ])
+        # Trade 2 enters at open of bar 20 while Trade 1 exits during bar [20, 20+5m):
+        # Trade 2 must size off pre-exit equity (1.0), NOT post-exit equity (1.1).
+        curve = st.equity_curve(T, risk=0.01)
+        self.assertAlmostEqual(float(curve.equity.iloc[-1]), 1.0 + 0.01 * 10.0 + 0.01 * 1.0, places=12)
+
 
 def compare_replay(tc, st, cfg, d5, rows):
     """d5: 5m candles (open_time_ms, open, high, low, close); rows: signals (t_ns, side, b) -> replay == backtest."""

@@ -31,7 +31,8 @@ def template_text(f: dict) -> str:
     return " ".join(s)
 
 
-def explain_trade(store, settings, llm, trade_ref: str, force: bool = False):
+def explain_trade(store, settings, llm, trade_ref: str, force: bool = False,
+                  fallback_on_error: bool = True):
     trade = store.resolve_trade(trade_ref) or store.trade(trade_ref)
     if not trade:
         return None
@@ -43,16 +44,26 @@ def explain_trade(store, settings, llm, trade_ref: str, force: bool = False):
     over = store.usage_today() >= settings.daily_token_budget
     if llm and settings.llm_enabled and not over:
         msg = [{"role": "user", "content": safety.wrap_untrusted(json.dumps(f, ensure_ascii=False, default=str))}]
-        r = llm.complete(PROMPT.read_text(encoding="utf-8"), msg, settings.model_explain, settings.max_tokens)
-        store.add_usage(r.tokens_in, r.tokens_out)
-        nc, flags = numcheck.check(r.text, f), safety.scan_output(r.text)
-        if wrong := numcheck.field_conflicts(r.text, f):
-            nc = {"ok": False, "unsupported": nc["unsupported"] + wrong}
-        if safety.side_conflict(r.text, f):
-            flags = flags + ["side_conflict"]
-        rec["checks"] = {"numbers_ok": nc["ok"], "unsupported": nc["unsupported"], "output_flags": flags}
-        rec["tokens_in"], rec["tokens_out"] = r.tokens_in, r.tokens_out
-        if r.text.strip() and nc["ok"] and not flags:
-            rec.update(mode="llm", model=settings.model_explain, text=r.text.strip())
+        r = None
+        try:
+            r = llm.complete(PROMPT.read_text(encoding="utf-8"), msg, settings.model_explain, settings.max_tokens)
+        except Exception as e:                                  # the template still explains the trade
+            if not fallback_on_error:
+                raise
+            print(f"[assistant] explain llm error: {type(e).__name__}")
+            rec["checks"] = {"llm_error": type(e).__name__}
+        if r is not None:
+            store.add_usage(r.tokens_in, r.tokens_out)
+            nc, flags = numcheck.check(r.text, f), safety.scan_output(r.text)
+            if wrong := numcheck.field_conflicts(r.text, f):
+                nc = {"ok": False, "unsupported": nc["unsupported"] + wrong}
+            if safety.side_conflict(r.text, f):
+                flags = flags + ["side_conflict"]
+            if safety.scan_leak(r.text):
+                flags = flags + ["leak"]
+            rec["checks"] = {"numbers_ok": nc["ok"], "unsupported": nc["unsupported"], "output_flags": flags}
+            rec["tokens_in"], rec["tokens_out"] = r.tokens_in, r.tokens_out
+            if r.text.strip() and nc["ok"] and not flags:
+                rec.update(mode="llm", model=settings.model_explain, text=r.text.strip())
     store.put_explanation(trade["trade_id"], rec)
     return rec

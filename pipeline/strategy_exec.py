@@ -149,11 +149,15 @@ def deadline_ms(t: Trade, p: ExecParams) -> int:
 
 def step(t: Trade, bar: Bar, p: ExecParams) -> bool:
     """Process one candle for an open order (including the entry candle). Returns True if the order just closed.
-    Each candle is processed only once (last_bar_ms) so that re-running after a restart stays correct."""
-    if (t.status != "OPEN" or not bar.levels or bar.open_ms < t.entry_ms or bar.open_ms >= deadline_ms(t, p)
+    Each candle is processed only once (last_bar_ms) so that re-running after a restart stays correct.
+    If a data gap skipped the exact deadline candle, the first candle at or after deadline_ms closes as TIMEOUT at its open."""
+    if (t.status != "OPEN" or not bar.levels or bar.open_ms < t.entry_ms
             or (t.last_bar_ms is not None and bar.open_ms <= t.last_bar_ms)):
         return False
     s, e, sp = t.side, t.entry, sl_pct(p, t.b)
+    if bar.open_ms >= deadline_ms(t, p):
+        t.extra["timeout_after_gap"] = True
+        return _close(t, "TIMEOUT", bar, bar.o, s * math.log(bar.o / e) / sp, p)
     if (s > 0 and bar.l <= t.sl) or (s < 0 and bar.h >= t.sl):
         px = bar.o if ((s > 0 and bar.o < t.sl) or (s < 0 and bar.o > t.sl)) else t.sl
         return _close(t, "SL", bar, px, s * math.log(px / e) / sp, p)
@@ -165,6 +169,16 @@ def step(t: Trade, bar: Bar, p: ExecParams) -> bool:
     if bar.close_ms >= deadline_ms(t, p):                # last candle before the holding deadline
         return _close(t, "TIMEOUT", bar, bar.c, s * math.log(bar.c / e) / sp, p)
     return False
+
+
+def force_timeout(t: Trade, close_ms: int, px: float, p: ExecParams, reason: str = "overdue_gap") -> bool:
+    """Force-close an OPEN trade whose holding deadline elapsed without receiving candles."""
+    if t.status != "OPEN" or t.entry is None:
+        return False
+    s, e, sp = t.side, t.entry, sl_pct(p, t.b)
+    t.extra["forced_timeout"] = reason
+    synthetic = Bar(int(close_ms), int(close_ms), float(px), float(px), float(px), float(px))
+    return _close(t, "TIMEOUT", synthetic, float(px), s * math.log(float(px) / e) / sp, p)
 
 
 def _close(t: Trade, status: str, bar: Bar, px: float, r_gross: float, p: ExecParams) -> bool:

@@ -14,7 +14,7 @@ TOOLS = [
     {"name": "get_signals", "description": "Hourly model signals, including hours without a trade and the reason. Use hour='latest' or "
      "'YYYY-MM-DD HH:00' (UTC, candle open) for one hour, or hours=N for the last N hours.",
      "input_schema": {"type": "object", "properties": {"hour": {"type": "string"}, "hours": {"type": "integer"}}}},
-    {"name": "backtest", "description": "Simulated backtest trades on past data (not paper, not real). period: all, YYYY or YYYY-MM.",
+    {"name": "backtest", "description": "Simulated BACKTEST trades on past data (not paper, not real). Call ONLY when the user explicitly asks about backtest or simulated historical results. period: all, YYYY or YYYY-MM.",
      "input_schema": {"type": "object", "properties": {"period": {"type": "string"}}}},
     {"name": "system_status", "description": "Whether the pipeline services and the hourly signals are up to date.",
      "input_schema": {"type": "object", "properties": {}}},

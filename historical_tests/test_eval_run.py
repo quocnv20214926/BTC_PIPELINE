@@ -31,7 +31,8 @@ class Run(unittest.TestCase):
         self.tmp = Path(t.name)
 
     def test_record_keeps_raw_text_when_guard_blocks(self):
-        r = run.run_item(Q, "luna-low", 0, True, factory("The win rate is 93.7%."), data.load())
+        r = run.run_item(Q, "luna-low", 0, True, lambda e: FakeLLM([LLMResult(text="The win rate is 93.7%.", tokens_out=5), LLMResult(text="It is 80%.")]),
+                         data.load())
         self.assertEqual(r["raw_text"], "The win rate is 93.7%.")
         self.assertNotEqual(r["delivered"]["answer"], r["raw_text"])
         self.assertEqual(r["llm_calls"][0]["tokens_out"], 5)

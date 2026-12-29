@@ -48,6 +48,7 @@ from psycopg.types.json import Jsonb
 
 from .core import INSTRUMENT, INTERVALS, MODEL_SIGNALS, STRATEGY_SOURCE, now_ms
 from .storage import connect, heartbeat
+from . import realistic_exec as rx
 from . import strategy_exec as sx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'model_training'))
@@ -59,6 +60,9 @@ M1, M5, H1 = INTERVALS['1m'], INTERVALS['5m'], INTERVALS['1h']
 REST = 'https://fapi.binance.com'
 FALLBACK_WAIT_MS = 2 * M1        # how long a missing 1m candle is waited for once its 5m candle is there
 REF_WAIT_MS = M5 + 2 * M1        # how long a pending order waits for the open of its decision candle
+GAP_SKIP_WAIT_MS = 15 * M1       # after this long without a 5m bar from DB+REST, treat as permanent exchange gap
+OPEN_FORCE_TIMEOUT_MS = 30 * M1  # force-close an OPEN trade this long past max_hold_h if feed is completely dark
+MISSING_HOUR_GIVEUP_MS = 30 * M1 # skip an uncomputable hour after 30m (DB+REST both missing) instead of blocking 6h
 POS_KINDS = {'oi': 'oi', 'top_acct_ratio': 'top_acct', 'top_ratio': 'top_pos', 'ratio': 'acct'}
 
 
@@ -83,12 +87,14 @@ class Settings:
         self.bundle_path = resolve_bundle(Path(env('STRATEGY_BUNDLE', 'artifacts/1h_strategy_v2/models_final.zip')))
         self.source = env('STRATEGY_SOURCE', STRATEGY_SOURCE)
         self.history_days = env('STRATEGY_HISTORY_DAYS', '200', float)
-        self.max_wait_ms = int(env('STRATEGY_MAX_WAIT_S', '600', float) * 1000)
+        self.max_wait_ms = int(env('STRATEGY_MAX_WAIT_S', '420', float) * 1000)
         self.poll = env('STRATEGY_POLL_SECONDS', '15', float)
         self.catchup_h = env('STRATEGY_CATCHUP_HOURS', '6', int)
         self.max_entry_delay_ms = int(env('STRATEGY_MAX_ENTRY_DELAY_MIN', '10', float) * 60_000)
         self.fill_bars = env('STRATEGY_FILL_BARS', '1m')
         self.start_equity = env('STRATEGY_START_EQUITY', '1.0', float)
+        self.account_usdt = env('STRATEGY_ACCOUNT_USDT', env('ASSISTANT_ACCOUNT_USDT', '100000'), float)
+        self.realistic_exec = env('STRATEGY_REALISTIC_EXEC', '0').strip().lower() in ('1', 'true', 'yes', 'on')
         self.ts_shift_ms = env('POSITIONING_TS_SHIFT_MS', '0', int)
         if self.fill_bars not in ('1m', '5m'):
             raise ValueError('STRATEGY_FILL_BARS must be 1m or 5m')
@@ -200,11 +206,26 @@ def positioning_frame(db, grid_open_ms: np.ndarray, start_ms: int, end_ms: int, 
 
 
 class FundingCache:
-    def __init__(self, ttl_s: int = 600):
+    def __init__(self, ttl_s: int = 600, boundary_retry_s: float = 30.0):
         self.ttl, self.at, self.frame = ttl_s, 0.0, None
+        self.boundary_retry_s = boundary_retry_s
+        self._last_boundary_try = 0.0
 
-    def get(self, db=None) -> pd.DataFrame:
-        if self.frame is None or time.monotonic() - self.at > self.ttl:
+    def _stale_for_boundary(self, min_time_ms: int | None) -> bool:
+        """Bypass TTL once past any 8h funding settlement boundary (00:00 / 08:00 / 16:00 UTC) if cached data predates it."""
+        if min_time_ms is None or self.frame is None or self.frame.empty:
+            return False
+        boundary = (int(min_time_ms) // (8 * H1)) * (8 * H1)
+        latest = int(self.frame['funding_time_ms'].max())
+        if latest >= boundary - 60_000:
+            return False
+        return (time.monotonic() - self._last_boundary_try) >= self.boundary_retry_s
+
+    def get(self, db=None, min_time_ms: int | None = None) -> pd.DataFrame:
+        boundary_stale = self._stale_for_boundary(min_time_ms)
+        if self.frame is None or time.monotonic() - self.at > self.ttl or boundary_stale:
+            if boundary_stale:
+                self._last_boundary_try = time.monotonic()
             try:
                 rows = rest_get('/fapi/v1/fundingRate', {'symbol': 'BTCUSDT', 'limit': 200})
                 self.frame = pd.DataFrame({'funding_time_ms': [int(r['fundingTime']) for r in rows],
@@ -354,12 +375,14 @@ def set_state(db, source: str, equity: float, last_entry_hour_ms: int | None):
                (equity, last_entry_hour_ms, source))
 
 
-def bars_for(db, start_ms: int, end_ms: int, rest: KlineHistory | None = None, fine: bool = True) -> list[sx.Bar]:
-    """Candles to fill / track orders in [start_ms, end_ms), in order and without skipping anything.
+def bars_for(db, start_ms: int, end_ms: int, rest: KlineHistory | None = None, fine: bool = True,
+             gap_skip_ms: int = GAP_SKIP_WAIT_MS) -> list[sx.Bar]:
+    """Candles to fill / track orders in [start_ms, end_ms), in order and without skipping fresh gaps.
     fine=False: closed 5m candles. fine=True: every 1m candle as soon as it has closed. Where a 5m candle exists but some of its
     minutes do not (after FALLBACK_WAIT_MS), the minutes before the gap are used, then one bar for the rest of the 5m candle;
     that bar starts after the last minute already processed, so a level touched in the gap is not lost.
-    5m candles missing in the DB are fetched from REST; processing never jumps over a gap."""
+    5m candles missing in the DB are fetched from REST; fresh gaps (< gap_skip_ms old) pause processing so delayed bars are not
+    skipped, while permanent exchange gaps (>= gap_skip_ms old after DB+REST check) are skipped with a warning to prevent deadlocks."""
     now = min(end_ms, now_ms())
     start5 = start_ms - start_ms % M5
     end5 = now // M5 * M5 - M5                              # open time of the most recently closed 5m candle
@@ -372,9 +395,19 @@ def bars_for(db, start_ms: int, end_ms: int, rest: KlineHistory | None = None, f
                   .reset_index(drop=True))
     times = f5['open_time_ms'].astype('int64').to_numpy()
     if len(times):
-        cut = np.flatnonzero(times != start5 + M5 * np.arange(len(times)))
-        if len(cut):
-            f5 = f5.iloc[:cut[0]]                          # stop at the first gap
+        keep = len(times)
+        expected = start5
+        for idx, ts in enumerate(times):
+            ts_int = int(ts)
+            if ts_int > expected:
+                if now < expected + M5 + gap_skip_ms:
+                    keep = idx
+                    break
+                log.warning('bars_for: skipping permanent 5m gap [%s, %s) after %d min',
+                            pd.to_datetime(expected, unit='ms', utc=True),
+                            pd.to_datetime(ts_int, unit='ms', utc=True), gap_skip_ms // M1)
+            expected = ts_int + M5
+        f5 = f5.iloc[:keep]
     if not fine:
         return [sx.Bar(int(r.open_time_ms), int(r.open_time_ms) + M5, r.open, r.high, r.low, r.close) for r in f5.itertuples()]
     one = {int(r.open_time_ms): sx.Bar(int(r.open_time_ms), int(r.open_time_ms) + M1, r.open, r.high, r.low, r.close)
@@ -434,23 +467,21 @@ class Strategy:
         ready = hour_readiness(self.db, H, self.s.ts_shift_ms)
         late = now_ms() - H
         if not ready['ready'] and late < self.s.max_wait_ms:
-            return None                                        # waiting for data
-        if ready['candles_5m'] < 12 and late < 6 * H1:
-            return None                                        # 5m candles not in yet (collector lagging) -> keep waiting
+            return None                                        # waiting for DB candles & positioning
         start = H - int(self.s.history_days * 86_400_000)
         start -= start % M5
-        c5 = history_5m(self.db, self.rest, start, H)
+        c5 = history_5m(self.db, self.rest, start, H)          # auto-fetches any missing 5m bars from Binance REST
         grid = c5['open_time_ms'].to_numpy(np.int64)
         pos_start = H - 20 * 86_400_000
         pos = positioning_frame(self.db, grid[grid >= pos_start], pos_start, H, self.s.ts_shift_ms,
                                 ref_close=c5.set_index('open_time_ms')['close'])
         hist = live_history(self.db, self.s.source, self.bid, H - (self.cfg.dir_window_days + 1) * 86_400_000)
         try:
-            row = compute_signal(self.bundle, c5, pos, self.funding.get(self.db), H, hist)
+            row = compute_signal(self.bundle, c5, pos, self.funding.get(self.db, min_time_ms=H), H, hist)
         except ValueError as exc:
-            if late < 6 * H1:
+            if late < MISSING_HOUR_GIVEUP_MS:
                 raise
-            return self.record_missing(H, str(exc))         # hour cannot be computed (data missing for a long time) -> skip
+            return self.record_missing(H, str(exc))         # DB+REST both missing past give-up window -> do not block newer hours
         last_pos = pos[pos['open_time_ms'] == H - M5]
         quality = {'ready_on_time': ready['ready'], 'positioning_found': ready['positioning'],
                    'decided_after_s': round(late / 1000, 1), 'compute_s': round((now_ms() - H - late) / 1000, 2),
@@ -503,6 +534,17 @@ class Strategy:
         ok, why = book.admit(H - H1)
         return ok, (None if ok else why)
 
+    def _latest_price(self, t: sx.Trade) -> float:
+        """Fallback price for force-closing an overdue OPEN trade when candle feeds were completely unavailable."""
+        for tf in ('1m', '5m'):
+            row = self.db.execute("""SELECT (data->>'close')::float AS c FROM observations WHERE instrument=%s
+                AND kind='candle' AND timeframe=%s ORDER BY period_start_ms DESC LIMIT 1""", (INSTRUMENT, tf)).fetchone()
+            if row and row['c'] is not None:
+                return float(row['c'])
+        if t.extra.get('last_close') is not None:
+            return float(t.extra['last_close'])
+        return float(t.entry)
+
     # -- fill and track orders ----------------------------------------------- #
     def manage(self) -> dict:
         stt = get_state(self.db, self.s.source, self.s.start_equity)
@@ -534,8 +576,15 @@ class Strategy:
             f, c = book.on_bar(bar)
             for t in f:
                 t.extra['fill_seen_ms'] = now_ms()
+                if self.s.realistic_exec:
+                    rx.apply_realistic_entry(t, bar, self.p, self.s.account_usdt)
             for t in c:
                 t.extra['exit_seen_ms'] = now_ms()
+                if self.s.realistic_exec:
+                    rx.apply_realistic_exit(
+                        t, bar, self.p, book, self.s.account_usdt,
+                        self.funding.get(self.db, min_time_ms=t.exit_close_ms),
+                    )
             for t in f:
                 if t not in c:
                     save_trade(self.db, t, self.s.source)
@@ -546,10 +595,30 @@ class Strategy:
                     save_trade(self.db, t, self.s.source)
                     set_state(self.db, self.s.source, book.equity, book.last_entry_hour_ms)
                 log.info('strategy-h1 trade %s %s R=%.3f equity=%.4f', t.trade_id[:10], t.status, t.r_net, book.equity)
-        for t in trades:
+        for t in list(trades):
+            if t.status == 'OPEN' and now >= sx.deadline_ms(t, self.p) + OPEN_FORCE_TIMEOUT_MS:
+                px = self._latest_price(t)
+                dl = sx.deadline_ms(t, self.p)
+                if sx.force_timeout(t, dl, px, self.p, reason='open_overdue_gap'):
+                    t.extra['exit_seen_ms'] = now_ms()
+                    book.equity += t.risk_frac * t.r_net
+                    t.equity_after = book.equity
+                    if self.s.realistic_exec:
+                        rx.apply_realistic_exit(
+                            t, sx.Bar(dl, dl, px, px, px, px), self.p, book, self.s.account_usdt,
+                            self.funding.get(self.db, min_time_ms=dl),
+                        )
+                    closed += 1
+                    with self.db.transaction():
+                        save_trade(self.db, t, self.s.source)
+                        set_state(self.db, self.s.source, book.equity, book.last_entry_hour_ms)
+                    log.warning('strategy-h1 forced TIMEOUT overdue trade %s at %.2f R=%.3f equity=%.4f',
+                                t.trade_id[:10], px, t.r_net, book.equity)
+                    continue
             if t.status == 'PENDING' and now - t.decision_ms > 60 * M1:      # no candle to fill after 1 hour -> cancel
                 t.status = 'CANCELLED'
                 t.extra['cancel_reason'] = 'no candle to fill after decision'
+                log.warning('strategy-h1 cancelled PENDING trade %s: no candle to fill after 60m', t.trade_id[:10])
             if t.is_open or t.status == 'CANCELLED':
                 save_trade(self.db, t, self.s.source)          # save progress (last_bar_ms / last_pending_ms)
         return {'open': sum(t.is_open for t in trades), 'filled': filled, 'closed': closed, 'equity': book.equity}
@@ -559,9 +628,9 @@ def strategy_worker(once: bool = False):
     settings = Settings()
     with connect() as db:
         strat = Strategy(db, settings)
-        log.info('strategy-h1: bundle=%s quarter=%s data_end=%s blend=%s fill_bars=%s params=%s', settings.bundle_path,
-                 strat.bundle.get('trained_quarter'), pd.to_datetime(strat.bundle.get('data_end_ns'), utc=True),
-                 strat.bundle.get('direction_blend'), settings.fill_bars, strat.params)
+        log.info('strategy-h1: bundle=%s quarter=%s data_end=%s blend=%s fill_bars=%s realistic_exec=%s account_usdt=%.0f params=%s',
+                 settings.bundle_path, strat.bundle.get('trained_quarter'), pd.to_datetime(strat.bundle.get('data_end_ns'), utc=True),
+                 strat.bundle.get('direction_blend'), settings.fill_bars, settings.realistic_exec, settings.account_usdt, strat.params)
         while True:
             waiting = False
             try:

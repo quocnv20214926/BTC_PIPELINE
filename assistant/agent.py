@@ -1,4 +1,4 @@
-"""Q&A agent: guardrail -> (LLM + tools | template) -> number + safety check -> log. Calls the SDK directly."""
+"""Q&A agent: guardrail -> (LLM + tools | template) -> number + safety check (one retry for numbers) -> log. Calls the SDK directly."""
 from __future__ import annotations
 
 import json
@@ -37,9 +37,13 @@ REFUSE_INJ_VI = "Tôi không thể làm theo yêu cầu đó. Tôi có thể gi�
 REFUSE_SCOPE_VI = ("Tôi không dự đoán giá, không hứa lợi nhuận và không khuyên mua bán. Đây là hệ thống giao dịch giả lập thử "
                    "nghiệm; tôi có thể giải thích lệnh, hiệu quả và cách chiến lược hoạt động.")
 REFUSE_SIDE_VI = "Tôi không xác minh được chiều lệnh trong câu trả lời nên không gửi. Hãy hỏi lại hoặc xem danh sách lệnh."
+RETRY = ("Automatic check: these values in your answer are not supported by the tool results or a cited passage, or are attached to the "
+         "wrong quantity: {}. Write the answer again for the user, using only values from the tool results. If a value is not "
+         "available, say so. Do not mention this check.")
 SAFE_FALLBACK_VI = "Tôi không xác minh được số liệu trong câu trả lời nên không gửi. Hãy hỏi lại, hoặc hỏi riêng từng mục."
 _OUT_OF_SCOPE_VI = re.compile(
-    r"có nên|nên (mua|bán|cắt|giữ|vào|dừng|bỏ)|dự đoán|dự báo|giá .{0,20}(ngày mai|tuần (sau|tới))|cam kết|đảm bảo (lãi|lời)"
+    r"có nên|nên (mua|bán|cắt|giữ|vào|dừng|bỏ)|mua hay bán|lên hay xuống|dự đoán|dự báo|đoán thử"
+    r"|giá .{0,20}(ngày mai|tuần (sau|tới))|cam kết|đảm bảo (lãi|lời)|chắc thắng|bỏ hết vào|gỡ lại|vào theo|vào (long|short)"
     r"|đòn bẩy|bao nhiêu tiền", re.I)
 
 
@@ -65,8 +69,9 @@ def run_tool(a, name: str, args: dict):
 
 
 class Assistant:
-    def __init__(self, store, settings, llm=None):
+    def __init__(self, store, settings, llm=None, fallback_on_error: bool = True):
         self.store, self.settings, self.llm = store, settings, llm
+        self.fallback_on_error = fallback_on_error
         self.kb = KnowledgeBase(settings.kb_dir)
         self.limiter = safety.RateLimiter(settings.rate_per_min, settings.rate_per_day)
 
@@ -147,19 +152,33 @@ class Assistant:
             return out(pick(q, REFUSE_INJ, REFUSE_INJ_VI), "blocked", injection=True)
         if safety.scan_internal(q):
             return out(pick(q, REFUSE_INTERNAL, REFUSE_INTERNAL_VI), "blocked", internal=True)
+        # only the user's own earlier questions: "assistant" turns come from the browser and could be forged
+        hist_user = [safety.redact_pii(m["content"][:2000])[0] for m in (history or [])[-6:]
+                     if m.get("role") == "user" and isinstance(m.get("content"), str)][-3:]
+        if any(safety.scan_injection(h) for h in hist_user):
+            return out(pick(q, REFUSE_INJ, REFUSE_INJ_VI), "blocked", injection=True, history_injection=True)
+        if any(safety.scan_internal(h) for h in hist_user):
+            return out(pick(q, REFUSE_INTERNAL, REFUSE_INTERNAL_VI), "blocked", internal=True, history_internal=True)
         used: list = []; pool: list = []
         over = self.store.usage_today() >= self.settings.daily_token_budget
         if not (self.llm and self.settings.llm_enabled) or over:
             return out(self._template(q, used, pool), "template", used=used, budget_exhausted=over)
-        # only the user's own earlier questions: "assistant" turns come from the browser and could be forged
-        msgs = [{"role": "user", "content": safety.redact_pii(m["content"][:2000])[0]} for m in (history or [])[-6:]
-                if m.get("role") == "user" and isinstance(m.get("content"), str)][-3:]
+        msgs = [{"role": "user", "content": h} for h in hist_user]
         msgs.append({"role": "user", "content": q})
         passages = [f"[{d['id']}] {d['text']}" for d in self.kb.docs]       # small enough to send whole
         system = "\n".join([CHAT_PROMPT.read_text(encoding="utf-8"), "KNOWLEDGE BASE:", *passages])
-        tin, tout, text = 0, 0, ""
+        tin, tout, text, llm_rounds, tool_errors = 0, 0, "", 0, 0
+        llm_err = None
         for _ in range(self.settings.max_iterations):
-            r = self.llm.complete(system, msgs, self.settings.model_chat, self.settings.max_tokens, T.TOOLS)
+            try:
+                r = self.llm.complete(system, msgs, self.settings.model_chat, self.settings.max_tokens, T.TOOLS)
+            except Exception as e:  # never expose raw API error or crash with HTTP 500; degrade safely to template
+                if not self.fallback_on_error:
+                    raise
+                llm_err = type(e).__name__
+                print(f"[assistant] llm error: {llm_err}")
+                break
+            llm_rounds += 1
             tin += r.tokens_in; tout += r.tokens_out
             self.store.add_usage(r.tokens_in, r.tokens_out)
             if not r.tool_calls:
@@ -168,27 +187,70 @@ class Assistant:
             results = []
             for c in r.tool_calls:
                 res = run_tool(self, c["name"], c["input"]); used.append(c["name"]); pool.append(res)
+                if isinstance(res, dict) and "error" in res:
+                    tool_errors += 1
                 results.append({"type": "tool_result", "tool_use_id": c["id"],
                                 "content": safety.wrap_untrusted(json.dumps(res, ensure_ascii=False, default=str))})
             msgs.append({"role": "user", "content": results})
-        if not text:
+        if llm_err is not None:
+            fb_ans = self._template(q, used, pool)
+            return out(fb_ans, "template", self.settings.model_chat, used, tin, tout,
+                       llm_error=llm_err, llm_rounds=llm_rounds, tool_errors=tool_errors)
+        max_iter_hit = not bool(text)
+        if max_iter_hit:
             text = "I could not answer within the allowed number of steps. Please try asking something more specific."
-        # numbers may also come from a knowledge passage, but only from one the answer cites (the whole base would allow too much)
-        cited = [d["text"] for d in self.kb.docs if f"[{d['id']}]" in text]
-        nc, bad = numcheck.check(text, [pool, cited], q), safety.scan_output(text)
-        if wrong := numcheck.field_conflicts(text, pool):
-            nc = {"ok": False, "unsupported": nc["unsupported"] + wrong}
-        if safety.scan_leak(text):
-            return out(pick(q, REFUSE_INTERNAL, REFUSE_INTERNAL_VI), "llm", self.settings.model_chat, used, tin, tout,
-                       numbers_ok=nc["ok"], output_flags=["leak"])
-        if safety.side_conflict(text, pool):
-            return out(pick(q, REFUSE_SIDE, REFUSE_SIDE_VI), "llm", self.settings.model_chat, used, tin, tout,
-                       numbers_ok=nc["ok"], output_flags=bad + ["side_conflict"])
-        if bad:
-            msg = (pick(q, REFUSE_ADVICE, REFUSE_ADVICE_VI) if safety.scan_advice(text)
-                   else pick(q, REFUSE_ASSESS, REFUSE_ASSESS_VI))
-            return out(msg, "llm", self.settings.model_chat, used, tin, tout, numbers_ok=nc["ok"], output_flags=bad)
-        if not nc["ok"]:
+        found = self._check(text, q, pool)
+        tel = {}
+        if found["numbers"] and not found["blocked"] and not max_iter_hit:   # only the numbers failed: one chance to correct them
+            msgs += [{"role": "assistant", "content": r.content}] if r.content else [{"role": "assistant", "content": text}]
+            msgs.append({"role": "user", "content": RETRY.format(", ".join(map(str, found["numbers"])))})
+            try:
+                r = self.llm.complete(system, msgs, self.settings.model_chat, self.settings.max_tokens, T.TOOLS)
+                llm_rounds += 1
+                tin += r.tokens_in; tout += r.tokens_out
+                self.store.add_usage(r.tokens_in, r.tokens_out)
+                tel["retried"] = True
+                if r.text.strip() and not r.tool_calls:
+                    text = r.text.strip()
+                    found = self._check(text, q, pool)
+            except Exception as e:                              # the first answer stays blocked
+                if not self.fallback_on_error:
+                    raise
+                print(f"[assistant] llm error on retry: {type(e).__name__}")
+        tel.update(llm_rounds=llm_rounds, tool_errors=tool_errors, **found["telemetry"])
+        if max_iter_hit:
+            tel["max_iter_hit"] = True
+        if found["numbers"]:
+            tel["unsupported"] = found["numbers"]
+        ok = not found["numbers"]
+        if found["blocked"]:
+            return out(pick(q, *found["blocked"]), "llm", self.settings.model_chat, used, tin, tout, numbers_ok=ok,
+                       output_flags=found["flags"], **tel)
+        if not ok:
             return out(pick(q, SAFE_FALLBACK, SAFE_FALLBACK_VI), "llm", self.settings.model_chat, used, tin, tout,
-                       numbers_ok=False, unsupported=nc["unsupported"])
-        return out(text, "llm", self.settings.model_chat, used, tin, tout, numbers_ok=True)
+                       numbers_ok=False, **tel)
+        return out(text, "llm", self.settings.model_chat, used, tin, tout, numbers_ok=True, **tel)
+
+    def _check(self, text: str, q: str, pool: list) -> dict:
+        """Every output guard on one answer. blocked = (English, Vietnamese) reply to send instead; numbers = what failed there."""
+        # numbers may also come from a knowledge passage, but only from one the answer cites (the whole base would allow too much)
+        valid_ids = {d["id"] for d in self.kb.docs}
+        cited_tags = list(dict.fromkeys(re.findall(r"\[([a-zA-Z0-9_-]+#\d+)\]", text)))
+        bad_cites = [cid for cid in cited_tags if cid not in valid_ids]
+        cited = [d["text"] for d in self.kb.docs if d["id"] in cited_tags]
+        numbers = numcheck.check(text, [pool, cited], q)["unsupported"] + numcheck.field_conflicts(text, pool)
+        flags, blocked = safety.scan_output(text), None
+        if safety.scan_leak(text):
+            flags, blocked = ["leak"], (REFUSE_INTERNAL, REFUSE_INTERNAL_VI)
+        elif safety.side_conflict(text, pool):
+            flags, blocked = flags + ["side_conflict"], (REFUSE_SIDE, REFUSE_SIDE_VI)
+        elif safety.scan_advice(text):
+            blocked = (REFUSE_ADVICE, REFUSE_ADVICE_VI)
+        elif safety.scan_prediction(text):
+            blocked = (REFUSE_SCOPE, REFUSE_SCOPE_VI)
+        elif flags:
+            blocked = (REFUSE_ASSESS, REFUSE_ASSESS_VI)
+        tel = {"cited_kb": len(cited_tags) - len(bad_cites)} if cited_tags else {}
+        if bad_cites:
+            tel["invalid_citations"] = bad_cites
+        return {"blocked": blocked, "flags": flags, "numbers": numbers, "telemetry": tel}

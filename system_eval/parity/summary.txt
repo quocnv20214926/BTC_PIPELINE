@@ -1,0 +1,9 @@
+CONTROL (offline recompute vs bundle history, 2026-12-15)
+  p_up: mean |diff| 0.0009, 95% 0.0034, max 0.0066, correlation 0.996, hours with |diff| > 0.005: 1/24
+  p_touch: mean |diff| 0.0027, 95% 0.0187, max 0.0274, correlation 0.998, hours with |diff| > 0.005: 3/24
+
+PRODUCTION vs OFFLINE (240 hours, 2026-12-18 .. 12-27)
+  p_up: mean |diff| 0.0025, 95% 0.0114, max 0.0230, correlation 0.982, hours with |diff| > 0.005: 36/240
+  p_touch: mean |diff| 0.0024, 95% 0.0246, max 0.0539, correlation 0.998, hours with |diff| > 0.005: 18/240
+  gate 1 (touch) hours: production values 37, offline 37
+  signals: production values 0, offline 0

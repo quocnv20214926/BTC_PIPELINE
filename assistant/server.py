@@ -41,11 +41,27 @@ def create_app(store, settings, llm=None, warm: bool = False) -> FastAPI:
     app = FastAPI(title="BTC assistant", docs_url=None, redoc_url=None)
     bot = Assistant(store, settings, llm)
     cs = charts.CandleSource(settings.candles_csv, store)
+    def _beat_payload() -> dict:
+        try:
+            used = int(store.usage_today())
+        except Exception:
+            used = None
+        return {
+            "llm_enabled": bool(settings.llm_enabled and llm is not None),
+            "model": settings.model_chat,
+            "tokens_today": used,
+            "daily_token_budget": settings.daily_token_budget,
+        }
+
     if warm:
         import threading, time
 
         def loop():
             while True:
+                try:
+                    store.beat(_beat_payload())
+                except Exception as e:
+                    print("[assistant] heartbeat error:", type(e).__name__)
                 try:
                     for t in store.trades(None, 5):
                         if t["status"] != "CANCELLED" and not store.get_explanation(t["trade_id"]):
@@ -59,7 +75,9 @@ def create_app(store, settings, llm=None, warm: bool = False) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"ok": True, "llm": settings.llm_enabled and llm is not None}
+        bp = _beat_payload()
+        return {"ok": True, "llm": bp["llm_enabled"], "model": bp["model"],
+                "tokens_today": bp["tokens_today"], "daily_token_budget": bp["daily_token_budget"]}
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

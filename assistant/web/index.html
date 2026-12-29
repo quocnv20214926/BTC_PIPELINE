@@ -80,7 +80,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acl);outline-of
 <div><div class="ph"><b>Cumulative return (% of account)</b> <span>· dashed: equity peak</span></div><div class="cw" id="we"><div id="ce" style="height:160px"></div></div></div>
 <div class="two"><div><div class="ph"><b>Drawdown</b> <span>· maximum <b class="m" id="mx"></b></span></div><div class="cw" id="wd"><div id="cd" style="height:130px"></div></div></div>
 <div><div class="ph"><b>Cumulative return / drawdown</b> <span>· current <b class="m" id="rd"></b></span></div><div class="cw" id="wr"><div id="cr" style="height:130px"></div></div></div></div>
-<div class="note"><span>Paper: maker fee 0.02% / taker fee 0.05%, 1% of equity risked per trade (1R ≈ 1% of the account), compounded. Backtest: locked configuration on historical data (including the recent out-of-sample period).</span><span>Past results do not guarantee future results. Not investment advice.</span></div>
+<div class="note"><span>Paper: realistic execution on live Binance USD-M L2 order-book VWAP + 8h funding, maker 0.02% / taker 0.05%, 1% of equity risked per trade (1R ≈ 1% of the account), compounded. Backtest: locked configuration on historical data (including the recent out-of-sample period).</span><span>Past results do not guarantee future results. Not investment advice.</span></div>
 <div class="attr">Charts: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></div>
 </div></section></main>
 <button id="fab" aria-label="Open chat assistant"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
@@ -97,7 +97,7 @@ const f=(x,d=2)=>x==null||!isFinite(x)?"–":Number(x).toFixed(d),n0=x=>x==null?
 const sg=x=>x>0?"+":"";const dt=ms=>new Date(ms).toISOString().slice(0,16).replace("T"," ");
 const J=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u+" "+r.status);return r.json()};
 const COL={LONG:"#26a69a",SHORT:"#ef5350"};
-async function overview(){try{const o=await J("/api/overview");$("#hp").textContent=n0(o.price);$("#he").textContent=f(o.equity,3);$("#hx").textContent=o.open_exposure_pct==null?"–":f(o.open_exposure_pct,0)+"% equity";$("#hs").textContent=o.paper_since_ms?dt(o.paper_since_ms).slice(0,10):"–";$("#hu").textContent=o.price_ms?dt(o.price_ms)+" UTC":"–"}catch(e){}}
+async function overview(){try{const o=await J("/api/overview");$("#hp").textContent=n0(o.price);$("#he").textContent=o.equity_usd!=null?"$"+n0(o.equity_usd)+" ("+f(o.equity,3)+"×)":f(o.equity,3);$("#hx").textContent=o.open_exposure_pct==null?"–":f(o.open_exposure_pct,0)+"% equity";$("#hs").textContent=o.paper_since_ms?dt(o.paper_since_ms).slice(0,10):"–";$("#hu").textContent=o.price_ms?dt(o.price_ms)+" UTC":"–"}catch(e){}}
 function row(a,b,c){const r=el("div","row");r.append(el("span",null,a));const v=el("b","m",b);if(c)v.style.color=c;r.append(v);return r}
 async function signals(){const box=$("#sg");let data;try{data=await J("/api/signals?limit=3")}catch(e){box.textContent="Could not load signals.";return}
  box.replaceChildren();if(!data.length){box.append(el("div","card","No signals yet."));box.lastChild.style.padding="14px"}

@@ -1,0 +1,17 @@
+RAW 5m VALUES, REST vs vision, from 2026-12-18 (share of candles differing by more than 0.1%)
+  oi             0.0%  (max 0.00%, 2880 candles)
+  oi_usd         0.0%  (max 0.00%, 2880 candles)
+  top_acct_ls    0.0%  (max 0.03%, 2880 candles)
+  top_pos_ls     0.0%  (max 0.00%, 2880 candles)
+  acct_ls        0.0%  (max 0.03%, 2880 candles)
+  premium        0.0%  (differs by > 0.1 bp; max 0.00 bp, 2880 candles)
+
+p_up: each variant vs PRODUCTION (240 hours)
+  variant                            mean     max      >0.005  signals
+  vision only (baseline)             0.0025   0.0230    36     0
+  REST open interest                 0.0025   0.0230    36     0
+  REST top-trader account ratio      0.0025   0.0230    35     0
+  REST top-trader position ratio     0.0025   0.0230    36     0
+  REST all-account ratio             0.0025   0.0230    36     0
+  REST premium                       0.0025   0.0230    36     0
+  REST everything (as production)    0.0025   0.0230    35     0

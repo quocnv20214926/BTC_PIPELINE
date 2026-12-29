@@ -29,6 +29,11 @@ PATHS = {'candle':'/fapi/v1/klines','ratio':'/futures/data/globalLongShortAccoun
          'funding':'/fapi/v1/fundingRate'}
 
 
+# Binance keeps revising a premium kline for some seconds after it closes, and save_event keeps the first value it gets.
+# Rows received earlier than this are left for a later fetch (observed wrong rows: 3 to 16 s after the close).
+PREMIUM_SETTLE_S = 30
+
+
 async def get(client, path, params):
     # Binance may rate-limit or have temporary server errors. This function gathers
     # the whole retry policy so the collection loops do not repeat the logic.
@@ -87,6 +92,8 @@ async def fetch_range(client, sender, tf, kind, start, end, mode):
                 continue
             # Candles and metrics have different JSON formats, but both are brought
             # to the same event contract before validation and sending to Kafka.
+            if kind == 'premium' and received - (source_ts + step) < PREMIUM_SETTLE_S * 1000:
+                continue
             if kind == 'candle':
                 event = candle(tf, row, BASE + PATHS[kind], mode, received)
             elif kind == 'premium':

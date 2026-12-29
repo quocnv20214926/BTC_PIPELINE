@@ -7,11 +7,21 @@ import pandas as pd
 DAY_NS = 86_400_000_000_000
 
 
+def _snap_funding_ms(ts_ms: np.ndarray, tol_ms: int = 60_000) -> np.ndarray:
+    """Snap exchange settlement jitter (e.g. 08:00:00.002 -> 08:00:00.000) when within tol_ms of an exact hour."""
+    t = np.asarray(ts_ms, dtype=np.int64)
+    nearest = ((t + 1_800_000) // 3_600_000) * 3_600_000
+    return np.where(np.abs(t - nearest) <= tol_ms, nearest, t)
+
+
 def funding_cost_R(T: pd.DataFrame, funding: pd.DataFrame) -> np.ndarray:
     """Funding paid by each trade, in R: side * sum of the rates settled in (entry, exit] / stop distance.
-    Positive = a cost (a long pays a positive rate), negative = received."""
-    f = funding.sort_values("funding_time_ms")
-    t = f.funding_time_ms.to_numpy(np.int64) * 1_000_000
+    Positive = a cost (a long pays a positive rate), negative = received.
+    Settlement timestamps within +-60s of an hour boundary are snapped to the exact hour to avoid 1-3 ms jitter."""
+    f = funding.copy()
+    f["_t_ms"] = _snap_funding_ms(f.funding_time_ms.to_numpy(np.int64))
+    f = f.sort_values("_t_ms").drop_duplicates("_t_ms", keep="last")
+    t = f["_t_ms"].to_numpy(np.int64) * 1_000_000
     if len(T) and T.exit_ns.max() > t[-1] + DAY_NS // 3:
         raise ValueError("the funding history ends before the last trade exits")
     cum = np.r_[0.0, np.cumsum(f.funding_rate.to_numpy(np.float64))]

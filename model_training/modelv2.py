@@ -139,13 +139,20 @@ def load_candles(path: str | Path, bar_minutes: int, funding_csv: str | Path | N
     return out
 
 
+def snap_funding_ms(ts_ms, tol_ms: int = 60_000) -> np.ndarray:
+    """Snap Binance funding settlement jitter (e.g. 08:00:00.002 -> 08:00:00.000) when within tol_ms of an exact hour."""
+    t = np.asarray(ts_ms, dtype=np.int64)
+    nearest = ((t + 1_800_000) // 3_600_000) * 3_600_000
+    return np.where(np.abs(t - nearest) <= tol_ms, nearest, t)
+
+
 def funding_table(funding: pd.DataFrame) -> pd.DataFrame:
     """Settled funding rates (rows of BTCUSDT_funding.csv or /fapi/v1/fundingRate) + causal rolling stats."""
+    raw_ms = funding["funding_time_ms"] if "funding_time_ms" in funding else funding["fundingTime"]
     f = pd.DataFrame({
-        "funding_time": pd.to_datetime(funding["funding_time_ms"] if "funding_time_ms" in funding
-                                       else funding["fundingTime"], unit="ms", utc=True),
+        "funding_time": pd.to_datetime(snap_funding_ms(pd.to_numeric(raw_ms).to_numpy(np.int64)), unit="ms", utc=True),
         "rate": pd.to_numeric(funding["funding_rate"] if "funding_rate" in funding else funding["fundingRate"]),
-    }).sort_values("funding_time").drop_duplicates("funding_time").reset_index(drop=True)
+    }).sort_values("funding_time").drop_duplicates("funding_time", keep="last").reset_index(drop=True)
     r = f["rate"]
     f["funding_rate"] = r
     f["funding_mean_3"] = r.rolling(3, min_periods=1).mean()                       # last 24h
@@ -563,13 +570,17 @@ class Dataset:
 
 
 def build_dataset(df: pd.DataFrame, pivots: pd.DataFrame, cfg: Config, live: bool = False,
-                  live_last: int | None = None) -> Dataset:
-    """Causal features at the close of the decision candle (+ labels if not live)."""
+                  live_last: int | None = None, drop_future_gaps: bool | None = None) -> Dataset:
+    """Causal features at the close of the decision candle (+ labels if not live).
+    drop_future_gaps defaults to (not live); set False on out-of-sample evaluation for exchanges with outages
+    so decision bars are not filtered using knowledge of future missing candles."""
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-        return _build_dataset(df, pivots, cfg, live, live_last)
+        return _build_dataset(df, pivots, cfg, live, live_last,
+                              (not live) if drop_future_gaps is None else bool(drop_future_gaps))
 
 
-def _build_dataset(df, pivots, cfg: Config, live: bool, live_last: int | None) -> Dataset:
+def _build_dataset(df, pivots, cfg: Config, live: bool, live_last: int | None,
+                   drop_future_gaps: bool = True) -> Dataset:
     n = len(df)
     P, H, L = cfg.pivot_count, cfg.barrier_horizon, cfg.lookback_bars
     if len(pivots) <= P:
@@ -590,7 +601,9 @@ def _build_dataset(df, pivots, cfg: Config, live: bool, live_last: int | None) -
         ok = gap_cum[ts] - gap_cum[ts - W] == 0
     else:
         ts = np.arange(first, n - H, cfg.sample_stride, dtype=np.int64)
-        ok = (gap_cum[ts] - gap_cum[ts - W] == 0) & (gap_cum[ts + H] - gap_cum[ts] == 0)
+        ok = gap_cum[ts] - gap_cum[ts - W] == 0
+        if drop_future_gaps:
+            ok = ok & (gap_cum[ts + H] - gap_cum[ts] == 0)
     ts = ts[ok]
     known_end = np.searchsorted(confirm_idx, ts, side="right")
     dev_idx, _ = _developing_kernel(high, low, confirm_idx, pivots["kind"].to_numpy(np.int64))

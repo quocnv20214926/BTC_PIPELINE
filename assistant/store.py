@@ -44,6 +44,7 @@ class Store:
     def set_feedback(self, qa_id: str, value: int, comment: str = "") -> bool: ...
     def add_usage(self, tokens_in: int, tokens_out: int) -> None: ...
     def usage_today(self) -> int: ...
+    def beat(self, details: dict | None = None) -> None: ...
     def candles_1h(self, since_ms: int) -> list: ...
     def candles_1m(self, since_ms: int) -> list: ...
     def last_price(self) -> tuple | None: ...
@@ -76,6 +77,7 @@ class MemoryStore(Store):
         self.explanations: dict[str, dict] = {}
         self.qa: dict[str, dict] = {}
         self.tokens_in = self.tokens_out = 0
+        self.last_beat: dict | None = None
         self._candles = [list(c) for c in (candles or [])]
 
     def trades(self, statuses=None, limit=None, newest_first=True):
@@ -123,6 +125,9 @@ class MemoryStore(Store):
 
     def usage_today(self):
         return self.tokens_in + self.tokens_out
+
+    def beat(self, details=None):
+        self.last_beat = {"updated_ms": now_ms(), "details": dict(details or {})}
 
     def candles_1h(self, since_ms):
         return [c for c in self._candles if c[0] >= since_ms]
@@ -236,6 +241,13 @@ class PgStore(Store):
         with self._db() as db:
             r = db.execute("SELECT tokens_in+tokens_out AS t FROM assistant_usage WHERE day=CURRENT_DATE").fetchone()
         return int(r["t"]) if r else 0
+
+    def beat(self, details=None):
+        from psycopg.types.json import Jsonb
+        with self._db() as db:
+            db.execute("""INSERT INTO assistant_heartbeat(service,updated_at,details) VALUES('assistant',now(),%s)
+                ON CONFLICT (service) DO UPDATE SET updated_at=now(), details=excluded.details""",
+                       (Jsonb(details or {}),))
 
     def candles_1h(self, since_ms):
         with self._db() as db:

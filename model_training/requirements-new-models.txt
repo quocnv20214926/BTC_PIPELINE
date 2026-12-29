@@ -1,0 +1,10 @@
+# Separate venv for model_training/exp_new_models.py (training env stays untouched).
+# Install torch first: pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu118
+xlstm==2.0.6
+tabicl==2.2.1
+numpy==2.2.6
+pandas==2.3.3
+scikit-learn==1.7.2
+xgboost==3.2.0
+numba
+setuptools<80

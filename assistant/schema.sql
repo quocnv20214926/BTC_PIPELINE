@@ -33,3 +33,8 @@ CREATE TABLE IF NOT EXISTS assistant_usage (
     tokens_out bigint NOT NULL DEFAULT 0,
     calls integer NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS assistant_heartbeat (
+    service text PRIMARY KEY,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    details jsonb NOT NULL DEFAULT '{}'::jsonb
+);
