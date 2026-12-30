@@ -15,6 +15,7 @@ from assistant.store import MemoryStore
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures" / "trades.json"
+FIXTURES_SCOPE = HERE / "fixtures_scope" / "trades.json"     # adds signals, backtest results and heartbeats
 RESULTS = HERE.parent / "artifacts" / "assistant_eval"
 MODEL = "gpt-5.6-luna"
 HUGE_TOKENS, HUGE_RATE = 10**12, 10**9

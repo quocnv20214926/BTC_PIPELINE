@@ -1,8 +1,8 @@
-"""Bản tin hằng ngày cho LLM (mục 5 của thiết kế): tin có D - 7 ngày <= avail_utc < D, chọn theo trọng số nhóm.
+"""Daily digest for the LLM: items with D - 7 days <= avail_utc < D, chosen by category weight.
 
-điểm = weight(nhóm) * 0.5 ** (tuổi tin theo ngày / half_life). Tin chính thức (Fed / FRED, nhóm có weight > 0) vào
-trước; tin CoinDesk theo điểm giảm dần, mỗi nhóm <= max_per_cat, nhóm reactive <= max_reactive cho cả bản tin, tổng
-<= max_cd. Dừng khi chạm ngân sách token (1 token ~ 4 ký tự); tin chính thức không vừa thì bị cắt bớt chữ.
+score = weight(category) * 0.5 ** (age in days / half_life). Official items (Fed / FRED, categories with weight > 0) come first; CoinDesk
+items by decreasing score, each category <= max_per_cat, reactive categories <= max_reactive per digest, total <= max_cd. Stops at the token
+budget (1 token ~ 4 characters); an official item that does not fit is shortened.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+# The Vietnamese labels below are part of the prompts of the saved runs; changing them would change every prompt.
 SECTIONS = (("fed", "## Fed"), ("fred", "## Số liệu kinh tế Mỹ"), ("coindesk", "## Tin crypto (CoinDesk)"))
 CHARS_PER_TOKEN = 4
 
@@ -78,7 +79,7 @@ def build_digest(items: pd.DataFrame, weights: dict, day: pd.Timestamp, budget_t
 
 
 def write_range(items: pd.DataFrame, weights: dict, start: str, end: str, out_dir: Path, **kw) -> pd.DataFrame:
-    """Bản tin cho mỗi ngày trong [start, end): <ngày>.md + <ngày>.json (tin được chọn, điểm, nhóm)."""
+    """Digest of each day in [start, end): <day>.md + <day>.json (chosen items, scores, categories)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = []

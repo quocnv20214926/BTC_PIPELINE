@@ -1,15 +1,14 @@
-"""Gọi LLM cho từng ngày và từng nhánh thử nghiệm; lưu nguyên câu trả lời. Chạy lại thì bỏ qua ngày đã có.
+"""Call the LLM for every day and arm and store the raw answers. Days that already have an answer are skipped.
 
-Chạy từ gốc BTC_PIPELINE (đã bật .venv, đã `pip install openai pyarrow`):
-    python llm_branch/llm/run_llm.py --arm E1 --split dev --dry-run      # xem prompt mẫu + ước lượng token, không gọi API
-    python llm_branch/llm/run_llm.py --arm E0,E1 --split dev
+    python llm_branch/llm/run_llm.py --arm E1 --split dev --dry-run      # sample prompt + token estimate, no API call
+    python llm_branch/llm/run_llm.py --arm E1 --split dev --limit 5
     python llm_branch/llm/run_llm.py --arm all --split dev
-    python llm_branch/llm/run_llm.py --arm E1 --split leak               # = thử nghiệm E7
-    python llm_branch/llm/run_llm.py --arm E1 --split test --model gpt-5.6-luna      # chọn model (mặc định: LLM_MODEL)
+    python llm_branch/llm/run_llm.py --arm E1 --split leak               # = arm E7
+    python llm_branch/llm/run_llm.py --arm E1 --split test --model gpt-5.6-luna      # default model: LLM_MODEL
 
-Giai đoạn (theo model, xem config.MODELS): leak = 182 ngày trước eval_start; dev = [eval_start, dev_end);
-test = [dev_end, ngày có bản tin mới nhất]. Có thể ghi đè bằng --start / --end (YYYY-MM-DD, end không tính).
-Kết quả: historical_data/llm/runs/<model>/<arm>.jsonl (mỗi dòng: ngày, lần gọi, prompt_sha, câu trả lời gốc, nhãn đọc được).
+Periods (by model, see config.MODELS): leak = the 182 days before eval_start; dev = [eval_start, dev_end); test = [dev_end, latest digest].
+--start / --end (YYYY-MM-DD, end excluded) override them.
+Output: historical_data/llm/runs/<model>/<arm>.jsonl (one line per call: day, repeat, prompt_sha, raw answer, parsed label).
 """
 
 from __future__ import annotations
@@ -55,14 +54,14 @@ def done_keys(path: Path) -> set[str]:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", required=True, help="E0..E6, nhiều nhánh cách nhau dấu phẩy, hoặc all")
+    ap.add_argument("--arm", required=True, help="E0..E6, several arms separated by commas, or all")
     ap.add_argument("--split", default="dev", choices=["leak", "dev", "test"])
     ap.add_argument("--model", default=None)
     ap.add_argument("--start", default=None)
     ap.add_argument("--end", default=None)
-    ap.add_argument("--repeats", type=int, default=None, help="mặc định: 3 với E5, 1 với nhánh khác")
+    ap.add_argument("--repeats", type=int, default=None, help="default: 3 for E5, 1 for the others")
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--limit", type=int, default=None, help="chỉ chạy N ngày đầu (để thử)")
+    ap.add_argument("--limit", type=int, default=None, help="only the first N days (trial)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     m = a.model or config.model()
@@ -70,7 +69,7 @@ def main():
     days = split_days(m, a.split, a.start, a.end)
     if a.limit:
         days = days[:a.limit]
-    print(f"Model {m}, giai đoạn {a.split}: {days[0]:%Y-%m-%d} -> {days[-1]:%Y-%m-%d} ({len(days)} ngày)")
+    print(f"Model {m}, period {a.split}: {days[0]:%Y-%m-%d} -> {days[-1]:%Y-%m-%d} ({len(days)} days)")
     ctx = prompts.Context()
     client = None
     if not a.dry_run:
@@ -94,11 +93,11 @@ def main():
                 if key not in have:
                     jobs.append((D, rep, sha, key, system, user))
         est = sum(len(j[4]) + len(j[5]) for j in jobs) / 4
-        print(f"\n[{arm}] {len(jobs)} lần gọi mới, đã có {len(have)}, bỏ {skipped} ngày thiếu dữ liệu, "
-              f"~{est / 1e6:.2f} triệu token đầu vào")
+        print(f"\n[{arm}] {len(jobs)} new calls, {len(have)} saved, {skipped} days without data skipped, "
+              f"~{est / 1e6:.2f} million input tokens")
         if a.dry_run:
             if jobs:
-                print("----- prompt mẫu (ngày đầu) -----\n" + jobs[0][4] + "\n\n" + jobs[0][5][:6000])
+                print("----- sample prompt (first day) -----\n" + jobs[0][4] + "\n\n" + jobs[0][5][:6000])
             continue
         lock, n_ok, n_bad, t0 = threading.Lock(), 0, 0, time.time()
 
@@ -115,8 +114,8 @@ def main():
             for i, fu in enumerate(as_completed(futs), 1):
                 try:
                     rec = fu.result()
-                except Exception as e:                                 # lỗi API: bỏ qua, lần chạy sau thử lại
-                    print(f"  lỗi: {type(e).__name__}: {str(e)[:200]}")
+                except Exception as e:                                 # API error: skipped, the next run tries again
+                    print(f"  error: {type(e).__name__}: {str(e)[:200]}")
                     continue
                 with lock:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -124,8 +123,8 @@ def main():
                     n_ok += rec["parse_ok"]
                     n_bad += not rec["parse_ok"]
                 if i % 25 == 0 or i == len(futs):
-                    print(f"  {i}/{len(futs)}  ({time.time() - t0:.0f}s, đọc lỗi {n_bad})")
-        print(f"[{arm}] xong: {n_ok} đọc được, {n_bad} không đọc được -> {path}")
+                    print(f"  {i}/{len(futs)}  ({time.time() - t0:.0f}s, {n_bad} unreadable)")
+        print(f"[{arm}] done: {n_ok} readable, {n_bad} unreadable -> {path}")
 
 
 if __name__ == "__main__":

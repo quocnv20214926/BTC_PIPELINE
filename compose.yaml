@@ -8,7 +8,7 @@ x-app: &app
     BACKFILL_DAYS: ${BACKFILL_DAYS:-28}   # maximum: Binance only keeps ~30 days of open interest / ratio
     TZ: UTC
     LOOKBACK: ${LOOKBACK:-60}
-    BUILD_FEATURE_SETS: ${BUILD_FEATURE_SETS:-0}   # 0 = do not build the legacy feature_sets table (strategy-h1 reads observations directly)
+    BUILD_FEATURE_SETS: ${BUILD_FEATURE_SETS:-0}   # 0 = do not build the feature_sets table (strategy-h1 reads observations directly)
     FEATURE_SETS_DAYS: ${FEATURE_SETS_DAYS:-3}      # only build windows within the last N days
     POLL_SECONDS: ${POLL_SECONDS:-60}
   volumes:

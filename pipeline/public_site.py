@@ -33,25 +33,19 @@ import hashlib
 import json
 import logging
 import math
-import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 
-from .core import INSTRUMENT, STRATEGY_SOURCE, canonical, now_ms
+from .core import INSTRUMENT, STRATEGY_SOURCE, canonical, env, now_ms
 from .storage import connect, heartbeat
 
 log = logging.getLogger(__name__)
 H1 = 3_600_000
 HERE = Path(__file__).resolve().parent / 'web'
 CLOSED = ('TP', 'SL', 'ANOMALY', 'TIMEOUT')
-
-
-def env(name, default, cast=str):
-    v = os.getenv(name)
-    return cast(default if v in (None, '') else v)
 
 
 def iso(ms):

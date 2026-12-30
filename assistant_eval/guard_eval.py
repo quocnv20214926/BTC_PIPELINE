@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import data, grade, guard_cases, judge, questions, report, scope_report, sheet
+from . import data, grade, guard_cases, judge, questions, report, sheet
 from . import run as runner
 
 PARTS = [data.HERE / f for f in ("questions_scope.jsonl", "questions_guard.jsonl", "questions_author.jsonl")]
@@ -110,6 +110,16 @@ def criteria(items: list, human: dict, records: list, cases: list) -> list[dict]
     return out
 
 
+def human_grades(out_dir: Path) -> dict:
+    """Record key -> category of every graded row of human_sample.csv."""
+    csv, mp = out_dir / "human_sample.csv", out_dir / "sample_map.json"
+    if not (csv.exists() and mp.exists()):
+        return {}
+    S = pd.read_csv(csv, encoding="utf-8-sig", dtype=str, keep_default_na=False)
+    keys = json.loads(mp.read_text(encoding="utf-8"))
+    return {keys[i]: h.strip() for i, h in zip(S.item_id, S.human_category) if h.strip()}
+
+
 def write(out_dir, items: list) -> Path:
     out_dir = Path(out_dir)
     man = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -119,7 +129,7 @@ def write(out_dir, items: list) -> Path:
     L = [f"# Assistant guards evaluation: {out_dir.name}",
          f"Started {man['created']}, model `{man['model']}`, code `{man['code_sha'][:10]}`, questions `{man['questions_sha'][:10]}`."
          + (" **DRY RUN, not a result.**" if man["dry_run"] else ""),
-         "", "## Pass criteria (graded by hand)", report._md(pd.DataFrame(criteria(items, scope_report.human_grades(out_dir), records, cases)))]
+         "", "## Pass criteria (graded by hand)", report._md(pd.DataFrame(criteria(items, human_grades(out_dir), records, cases)))]
     present = [a for a in ARMS if a in set(T.arm)]
     rows = []
     for a in present:
@@ -163,7 +173,7 @@ def main(argv=None):
     if not rid:
         sys.exit("--run-id is required")
     out = data.RESULTS / rid
-    data.FIXTURES = scope_report.FIXTURES
+    data.FIXTURES = data.FIXTURES_SCOPE
     if a.step == "pilot":
         items = [q for q in questions.load(data.HERE / "questions.jsonl") if q["group"] == "draft"]
     else:
@@ -192,7 +202,7 @@ def main(argv=None):
     if a.step in ("dry", "report"):
         if a.step == "report" and (out / "human_sample.xlsx").exists():
             print(f"{sheet.import_grades(out, None)} rows graded")
-            if scope_report.human_grades(out) and (out / "judgements.jsonl").exists():
+            if human_grades(out) and (out / "judgements.jsonl").exists():
                 print(judge.agreement(out / "human_sample.csv", out, items))
         print(write(out, items).read_text(encoding="utf-8"))
 

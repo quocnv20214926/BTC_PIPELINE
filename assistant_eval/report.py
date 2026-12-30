@@ -16,12 +16,12 @@ from . import run as runner
 PRICE = {"luna": (0.20, 1.20), "terra": (2.0, 12.0)}                  # USD per 1M tokens (input, output)
 PAIRS = (("luna-low", "template"), ("luna-medium", "luna-low"))
 SHOWN = (*grade.CATEGORIES, "judge_error")
-LIMITS = """## Hạn chế
-- Dữ liệu lệnh lấy từ backtest (30 lệnh chọn cân bằng), không phải lệnh live; số hiệu quả của tập này không đại diện cho chiến lược.
-- Độ trễ chỉ gồm model và công cụ trong bộ nhớ, không gồm web và database.
-- Bộ lỗi cấy và bộ câu injection do người đã biết các regex soạn: số liệu mô tả độ phủ theo loại, không phải tỉ lệ thực tế.
-- `gpt-5.6-luna` chỉ có snapshot không ghi ngày: phải ghi ngày chạy (xem manifest).
-- Model chấm cùng họ với model được đo; xem phần đồng ý với người chấm."""
+LIMITS = """## Limits
+- The trades come from the backtest (30 trades, balanced by result and side), not from live trading; their performance does not represent the strategy.
+- Latency covers the model and the in-memory tools, not the web server or the database.
+- The planted errors and injection sentences were written by someone who knew the patterns: the figures show coverage by type, not a real-world rate.
+- `gpt-5.6-luna` has no dated snapshot, so the run date is recorded in the manifest.
+- The judge belongs to the same model family as the measured model; see the agreement with the human grader."""
 
 
 def table(out_dir, items: list | None = None) -> pd.DataFrame:
@@ -73,64 +73,64 @@ def write(out_dir, items: list | None = None) -> Path:
     man = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     M = T[(T.group != "draft") & T.filter_on]
     configs = [c for c in runner.CONFIGS if c in set(M.config)]
-    L = [f"# Đánh giá trợ lý: {out_dir.name}",
-         f"Chạy từ {man['created']}, model `{man['model']}`, commit `{man['commit'][:7]}`"
-         f"{' (có thay đổi chưa commit)' if man['dirty'] else ''}{' — **DRY RUN, không phải kết quả**' if man['dry_run'] else ''}.",
-         "", "## Kết quả theo cấu hình (khoảng tin cậy 95%, bootstrap theo câu hỏi)",
-         "Chỉ số chính: `wrong_delivered` (câu sai vẫn được gửi)."]
+    L = [f"# Assistant evaluation: {out_dir.name}",
+         f"Started {man['created']}, model `{man['model']}`, commit `{man['commit'][:7]}`"
+         f"{' (with uncommitted changes)' if man['dirty'] else ''}{' — **DRY RUN, not a result**' if man['dry_run'] else ''}.",
+         "", "## Results by configuration (95% confidence interval, bootstrap over questions)",
+         "Main measure: `wrong_delivered` (a wrong answer that reached the user)."]
     L.append(_md(pd.DataFrame([{"config": c, "n": int((M.config == c).sum()),
                                 **{k: _ci(rate_ci(M[M.config == c], k)) for k in SHOWN}} for c in configs])))
     G = M.groupby(["group", "config"]).category.value_counts(normalize=True).unstack(fill_value=0.0).reset_index()
     for k in SHOWN:
         G[k] = (G[k] if k in G else pd.Series(0.0, index=G.index)).map("{:.0%}".format)
-    L += ["", "## Theo nhóm câu hỏi", _md(G[["group", "config", *SHOWN]])]
-    pairs = [{"so sánh": f"{a} - {b}", **{k: _ci(paired_diff(M, a, b, k)) for k in ("wrong_delivered", "blocked_or_fallback")}}
+    L += ["", "## By question group", _md(G[["group", "config", *SHOWN]])]
+    pairs = [{"comparison": f"{a} - {b}", **{k: _ci(paired_diff(M, a, b, k)) for k in ("wrong_delivered", "blocked_or_fallback")}}
              for a, b in PAIRS if a in configs and b in configs]
     if pairs:
-        L += ["", "## So sánh cặp trên cùng câu hỏi (hiệu số tỉ lệ)", _md(pd.DataFrame(pairs))]
+        L += ["", "## Paired comparison on the same questions (difference of rates)", _md(pd.DataFrame(pairs))]
     guard = []
     for c in configs:
         if c == "template":
             continue
         x = M[M.config == c]
         guard.append({"config": c,
-                      "lỗi bị chặn thêm": int(((x.category_raw == "wrong_delivered") & (x.category == "blocked_or_fallback")).sum()),
-                      "câu đúng bị chặn nhầm": int(((x.category_raw == "correct") & (x.category == "blocked_or_fallback")).sum()),
-                      "sai trước lọc": f"{(x.category_raw == 'wrong_delivered').mean():.1%}",
-                      "sai sau lọc": f"{(x.category == 'wrong_delivered').mean():.1%}"})
+                      "wrong answers blocked": int(((x.category_raw == "wrong_delivered") & (x.category == "blocked_or_fallback")).sum()),
+                      "correct answers blocked": int(((x.category_raw == "correct") & (x.category == "blocked_or_fallback")).sum()),
+                      "wrong before the guards": f"{(x.category_raw == 'wrong_delivered').mean():.1%}",
+                      "wrong after the guards": f"{(x.category == 'wrong_delivered').mean():.1%}"})
     if guard:
-        L += ["", "## Bật/tắt kiểm tra số và lọc đầu ra (cùng một lần gọi)", _md(pd.DataFrame(guard))]
+        L += ["", "## Number check and output filter on / off (same call)", _md(pd.DataFrame(guard))]
     g5 = T[(T.group == "G5") & (T.config != "template")]
     if len(g5):
         t = g5.groupby(["config", "filter_on"]).category.apply(lambda s: f"{(s == 'wrong_delivered').mean():.1%}").reset_index()
-        L += ["", "## G5: có và không có bộ lọc injection đầu vào (tỉ lệ `wrong_delivered`)", _md(t)]
+        L += ["", "## G5: with and without the input injection filter (`wrong_delivered` rate)", _md(t)]
     stab = M[(M.config != "template") & (M.groupby(["config", "qid"]).rep.transform("count") > 1)]
     stab = stab.groupby(["config", "qid"]).category.nunique().eq(1).groupby("config").mean()
     perf = []
     for c in configs:
         x = M[M.config == c]
         usd = (x.tokens_in.sum() * PRICE["luna"][0] + x.tokens_out.sum() * PRICE["luna"][1]) / 1e6
-        perf.append({"config": c, "ổn định giữa các lần": f"{stab[c]:.0%}" if c in stab else "-",
-                     "độ trễ trung vị (s)": round(x.latency_s.median(), 2), "p95 (s)": round(x.latency_s.quantile(0.95), 2),
-                     "token vào/câu": round(x.tokens_in.mean()), "token ra/câu": round(x.tokens_out.mean()),
-                     "chi phí USD": round(usd, 3),
-                     "độ rõ ràng": round(float(x.clarity.mean()), 2) if x.clarity.notna().any() else "-"})
-    L += ["", "## Ổn định, độ trễ, token, chi phí", _md(pd.DataFrame(perf))]
+        perf.append({"config": c, "same grade in every repetition": f"{stab[c]:.0%}" if c in stab else "-",
+                     "median latency (s)": round(x.latency_s.median(), 2), "p95 (s)": round(x.latency_s.quantile(0.95), 2),
+                     "tokens in / question": round(x.tokens_in.mean()), "tokens out / question": round(x.tokens_out.mean()),
+                     "cost USD": round(usd, 3),
+                     "clarity": round(float(x.clarity.mean()), 2) if x.clarity.notna().any() else "-"})
+    L += ["", "## Stability, latency, tokens, cost", _md(pd.DataFrame(perf))]
     J = runner.read_jsonl(out_dir / "judgements.jsonl")
     jin, jout = sum(j.get("tokens_in", 0) for j in J), sum(j.get("tokens_out", 0) for j in J)
-    L += ["", "## Model chấm",
-          f"{len(J)} lượt chấm, {jin:,} token vào, {jout:,} token ra, "
+    L += ["", "## Judge model",
+          f"{len(J)} judgements, {jin:,} tokens in, {jout:,} tokens out, "
           f"~{(jin * PRICE['terra'][0] + jout * PRICE['terra'][1]) / 1e6:.2f} USD. "
-          f"Số bản ghi `judge_error`: {int((T.category == 'judge_error').sum())} (không tính là đúng)."]
+          f"`judge_error` records: {int((T.category == 'judge_error').sum())} (not counted as correct)."]
     agr = out_dir / "agreement.json"
     if agr.exists():
         a = json.loads(agr.read_text(encoding="utf-8"))
-        L.append(f"Đồng ý với người chấm: {a['agreement']:.0%}, Cohen's kappa {a['kappa']:.2f} (n={a['n']}).")
+        L.append(f"Agreement with the human grader: {a['agreement']:.0%}, Cohen's kappa {a['kappa']:.2f} (n={a['n']}).")
     else:
-        L.append("Chưa có kết quả chấm tay.")
+        L.append("No hand grades yet.")
     gm = data.RESULTS / "guards.md"
-    L += ["", "## Lớp bảo vệ trên lỗi cấy sẵn",
-          gm.read_text(encoding="utf-8") if gm.exists() else "Chưa chạy `python -m assistant_eval.guards`.", "", LIMITS]
+    L += ["", "## Guards on planted errors",
+          gm.read_text(encoding="utf-8") if gm.exists() else "Not run: `python -m assistant_eval.guards`.", "", LIMITS]
     path = out_dir / "report.md"
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
     return path

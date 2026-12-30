@@ -1,11 +1,11 @@
-"""Bước B của bộ lọc tin: đo tác động thật của từng nhóm tin lên giá BTC, so với mốc cùng giờ trong tuần.
+"""Step B of the news filter: the real effect of each news category on the BTC price, against the same hour of the week.
 
-Với mỗi tin tại t (avail_utc), trên nến 5m (P(t) = giá đóng của nến 5m cuối cùng đã đóng tại t):
+For an item at t (avail_utc), on 5m candles (P(t) = close of the last 5m candle closed at t):
   post = |log P(t+H) - log P(t)| / sigma_H(t),  pre = |log P(t) - log P(t-H)| / sigma_H(t),  H = 4h
-  sigma_H(t) = độ lệch chuẩn lợi suất 5m của 7 ngày trước t * sqrt(H / 5 phút).
-Mốc: cùng thứ / giờ / phút ở +-1..+-4 tuần, bỏ điểm có tin cùng nhóm trong +-4h; cần >= 2 điểm hợp lệ.
-impact = tổng post / tổng post mốc (TB mốc của từng tin); CI bootstrap theo ngày (4h) / tuần (24h).
-H = 4h là luật đặt trước (thiết kế mục 4); H = 24h là thử nghiệm bổ sung cho mục tiêu xu hướng 7 ngày.
+  sigma_H(t) = standard deviation of the 5m returns of the 7 days before t * sqrt(H / 5 minutes).
+Reference: same weekday / hour / minute in weeks +-1..+-4, without points that have an item of the same category within +-4h; >= 2 valid points.
+impact = sum of post / sum of the reference post (mean reference of each item); bootstrap CI by day (4h) / week (24h).
+H = 4h was fixed in advance; H = 24h is an additional check for the 7-day outlook.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ FOMC, OVERLAP_H = {"fomc_decision", "fomc_minutes"}, 1
 
 
 def load_prices(csv_5m: Path, start, end) -> pd.Series:
-    """log close theo lưới 5 phút đầy đủ (index = open time UTC); nến thiếu = NaN."""
+    """log close on the full 5-minute grid (index = open time UTC); missing candles = NaN."""
     df = pd.read_csv(csv_5m)
     tcol = "timestamp" if "timestamp" in df else ("open_time_utc" if "open_time_utc" in df else None)
     t = (pd.to_datetime(df[tcol], utc=True) if tcol else pd.to_datetime(df["open_time_ms"], unit="ms", utc=True))
@@ -38,7 +38,7 @@ def load_prices(csv_5m: Path, start, end) -> pd.Series:
 
 
 class _Grid:
-    """Mảng giá trên lưới đều + các tổng tích luỹ để tính sigma và kiểm tra nến thiếu nhanh."""
+    """Prices on a regular grid with cumulative sums, for fast sigma and missing-candle checks."""
 
     def __init__(self, logc: pd.Series):
         g = logc.reindex(pd.date_range(logc.index[0], logc.index[-1], freq=STEP))
@@ -54,7 +54,7 @@ class _Grid:
         self.W = SIGMA_DAYS * 288
 
     def pos(self, t: pd.Timestamp) -> int:
-        """Chỉ số nến 5m cuối cùng đã đóng tại t."""
+        """Index of the last 5m candle closed at t."""
         return int((t.floor(STEP) - self.t0) // STEP) - 1
 
     def sigma5(self, i: int) -> float:
@@ -111,10 +111,9 @@ def _holm(p: pd.Series) -> pd.Series:
 
 def group_impact(items: pd.DataFrame, logc: pd.Series, start: str, end: str, n_boot: int = 2000,
                  seed: int = 0, horizon_h: int = 4, excl_h: int = EXCL_H) -> pd.DataFrame:
-    """Tác động theo nhóm ở khung horizon_h giờ. Chỉ dùng giá < end + horizon_h (không đọc giá sau giai đoạn
-    hiệu chỉnh). Phát biểu Fed không có giờ thật: bỏ qua ở khung 4h, đo từ avail_utc ở khung >= 24h.
-    fed_other ra trong +-1h quanh tin FOMC không được đo (tác động thuộc về FOMC). Bootstrap theo ngày (4h)
-    hoặc theo tuần (>= 24h, vì cửa sổ 24h của các ngày liền nhau chồng lên nhau)."""
+    """Effect by category over horizon_h hours. Uses only prices < end + horizon_h (nothing after the calibration period).
+    Fed speeches have no real time: skipped at 4h, measured from avail_utc at >= 24h. fed_other items within +-1h of an FOMC item are
+    not measured (the effect belongs to the FOMC). Bootstrap by day (4h) or by week (>= 24h, because the windows of consecutive days overlap)."""
     a, b = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
     logc = logc[logc.index < b + pd.Timedelta(hours=horizon_h)]
     g = _Grid(logc)
@@ -141,7 +140,7 @@ def group_impact(items: pd.DataFrame, logc: pd.Series, start: str, end: str, n_b
             for u in baseline_times(t):
                 j = np.searchsorted(all_t, u.value - excl)
                 if j < len(all_t) and all_t[j] <= u.value + excl:
-                    continue                           # có tin cùng nhóm quanh điểm mốc
+                    continue                           # an item of the same category near the reference point
                 q_pre, q_post = g.stats(u, horizon_h)
                 if np.isfinite(q_post):
                     bp.append(q_post)

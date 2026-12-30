@@ -1,18 +1,17 @@
-"""Giới hạn số lệnh XGBoost H1 theo nhận định 7 ngày của LLM, rồi backtest lại.
+"""Limit the H1 trades by the LLM's 7-day outlook and run the backtest again.
 
-Luật (theo yêu cầu): mỗi tín hiệu XGBoost lúc t dùng nhận định LLM của ngày floor(t) (ra lúc 00:00 UTC hôm đó).
-  - LLM cùng chiều (hoặc 'unclear' với --unclear normal): tối đa 5 lệnh mở như cũ.
-  - LLM ngược chiều (up mà tín hiệu short, down mà tín hiệu long): lệnh này chỉ được vào khi đang có < 1 lệnh mở.
-  - --unclear cap: 'unclear' cũng bị giới hạn như ngược chiều.
-So với: không lọc (5 lệnh), lọc bằng nhãn thật (oracle, trần trên), và 1000 lần lọc giả (placebo: xáo nhận định LLM
-giữa các tuần trong giai đoạn, giữ nguyên tỉ lệ up/down/unclear và độ dài chuỗi trong tuần).
+Each signal at time t uses the outlook of the day floor(t) (made at 00:00 UTC):
+  - same direction (or 'unclear' with --unclear normal): at most 5 open trades as before;
+  - opposite direction: the trade may only be opened while there is < 1 open trade;
+  - --unclear cap: 'unclear' is limited like the opposite direction.
+Compared with: no filter, the true labels as filter (oracle, upper bound), and 1000 placebo filters (the outlooks shuffled between the
+weeks of the period, same shares of up/down/unclear and same runs within a week).
 
-Chạy từ gốc BTC_PIPELINE:
     python llm_branch/llm/gate.py --arm E1 --split test
     python llm_branch/llm/gate.py --arm E1 --split dev --unclear cap
-Mọi tín hiệu được mô phỏng bằng đúng hàm strategy_h1.simulate của touch_direction_h1_v2 (cấu hình khoá trong
-artifacts/1h_strategy_v2/config_locked.json); không lọc thì phải khớp backtest_trades.csv (script tự kiểm).
-Kết quả: historical_data/llm/eval/<model>/gate_<arm>_<split>_<unclear>.{csv,txt}
+Signals are simulated with strategy_h1.simulate and the locked configuration; without a filter the result must equal backtest_trades.csv
+(checked by the script).
+Output: historical_data/llm/eval/<model>/gate_<arm>_<split>_<unclear>.{csv,txt}
 """
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ def disagree(regime: np.ndarray, side: np.ndarray, unclear: str = "normal") -> n
 
 
 def select_gated(t_ns: np.ndarray, exit_ns: np.ndarray, caps: np.ndarray, min_gap_ns: int) -> np.ndarray:
-    """Như strategy_h1.select_trades nhưng trần số lệnh mở riêng cho từng tín hiệu (caps[k])."""
+    """Like strategy_h1.select_trades with a separate limit of open trades for each signal (caps[k])."""
     keep = np.zeros(len(t_ns), bool)
     opens, last = [], -(2**62)
     for k in range(len(t_ns)):
@@ -55,7 +54,7 @@ def select_gated(t_ns: np.ndarray, exit_ns: np.ndarray, caps: np.ndarray, min_ga
 
 
 def week_permute(reg: pd.Series, rng: np.random.Generator) -> pd.Series:
-    """Xáo các tuần (giữ nguyên chuỗi nhận định trong mỗi tuần) rồi trải lại lên các ngày."""
+    """Shuffle the weeks (the outlooks within a week keep their order) and spread them over the days again."""
     wk = evaluate.week_blocks(reg.index)
     uw = list(dict.fromkeys(wk))
     blocks = [reg.to_numpy(object)[wk == w] for w in uw]
@@ -95,7 +94,7 @@ def main():
     ap.add_argument("--split", default="test", choices=["dev", "test", "leak"])
     ap.add_argument("--model", default=None)
     ap.add_argument("--unclear", default="normal", choices=["normal", "cap"])
-    ap.add_argument("--cap", type=int, default=1, help="trần số lệnh khi LLM ngược chiều")
+    ap.add_argument("--cap", type=int, default=1, help="limit of open trades when the LLM disagrees")
     ap.add_argument("--n-placebo", type=int, default=1000)
     a = ap.parse_args()
     m = a.model or config.model()
@@ -107,18 +106,18 @@ def main():
     ref = pd.read_csv(V2 / "backtest_trades.csv")
     got = set(pd.to_datetime(S.t_ns[base_all], utc=True))
     want = set(pd.to_datetime(ref.signal_time, utc=True))
-    print(f"Kiểm tra mô phỏng: {len(got & want)}/{len(want)} lệnh khớp backtest_trades.csv "
-          f"(thừa {len(got - want)}, thiếu {len(want - got)})")
+    print(f"Simulation check: {len(got & want)}/{len(want)} trades match backtest_trades.csv "
+          f"({len(got - want)} extra, {len(want - got)} missing)")
 
     runs = evaluate.load_runs(m)
     if a.arm not in runs:
-        raise SystemExit(f"Chưa có {a.arm} cho {m}; chạy run_llm.py trước.")
+        raise SystemExit(f"No {a.arm} runs of {m}; run run_llm.py first.")
     R = runs[a.arm]
     R = R[[config.split_of(d, m) == a.split for d in R.index]]
     dec_day = pd.to_datetime(S.t_ns + NS_H, utc=True).dt.floor("D")
     inwin = dec_day.isin(R.index).to_numpy()
     if not inwin.any():
-        raise SystemExit("Không có tín hiệu XGBoost nào trong các ngày đã có nhận định LLM.")
+        raise SystemExit("No XGBoost signal on the days with an LLM outlook.")
     Sw = S[inwin].reset_index(drop=True)
     dd = dec_day[inwin].reset_index(drop=True)
     t, ex, side = Sw.t_ns.to_numpy(np.int64), Sw.exit_ns.to_numpy(np.int64), Sw.side.to_numpy()
@@ -129,9 +128,9 @@ def main():
         return np.where(disagree(reg, side, a.unclear), a.cap, cfg.max_positions)
 
     L = data.make_labels(data.daily_close(data.load_5m_close()))
-    variants = {"không lọc (tối đa 5)": full,
+    variants = {"no filter (at most 5)": full,
                 f"LLM {a.arm}": caps_for(R.pred),
-                "oracle (nhãn thật)": caps_for(L.label.reindex(R.index).fillna("unclear"))}
+                "oracle (true labels)": caps_for(L.label.reindex(R.index).fillna("unclear"))}
     rows = []
     for name, caps in variants.items():
         keep = select_gated(t, ex, caps, gap)
@@ -146,15 +145,15 @@ def main():
         P.append((T.R.sum(), (np.maximum.accumulate(cum) - cum).max(), len(T)))
     P = np.asarray(P)
     g = rows[1]
-    lines = [f"Model {m}, nhánh {a.arm}, giai đoạn {a.split} ({R.index.min():%Y-%m-%d} -> {R.index.max():%Y-%m-%d}); "
-             f"tín hiệu trong giai đoạn: {len(Sw)}; ngược chiều -> tối đa {a.cap} lệnh; unclear: {a.unclear}",
+    lines = [f"Model {m}, arm {a.arm}, period {a.split} ({R.index.min():%Y-%m-%d} -> {R.index.max():%Y-%m-%d}); "
+             f"signals in the period: {len(Sw)}; opposite direction -> at most {a.cap} trades; unclear: {a.unclear}",
              pd.DataFrame(rows).round(3).to_string(index=False),
-             f"\nPlacebo ({a.n_placebo} lần xáo nhận định theo tuần):",
-             f"  tổng R: TB {P[:, 0].mean():.1f}, 95% [{np.quantile(P[:, 0], .025):.1f}, {np.quantile(P[:, 0], .975):.1f}]; "
+             f"\nPlacebo ({a.n_placebo} shuffles of the weeks):",
+             f"  total R: mean {P[:, 0].mean():.1f}, 95% [{np.quantile(P[:, 0], .025):.1f}, {np.quantile(P[:, 0], .975):.1f}]; "
              f"P(placebo >= LLM) = {(1 + (P[:, 0] >= g.get('total_R', np.nan)).sum()) / (1 + len(P)):.3f}",
-             f"  sụt giảm tối đa (R): TB {P[:, 1].mean():.1f}; P(placebo <= LLM) = "
+             f"  max drawdown (R): mean {P[:, 1].mean():.1f}; P(placebo <= LLM) = "
              f"{(1 + (P[:, 1] <= g.get('max_dd_R', np.nan)).sum()) / (1 + len(P)):.3f}",
-             f"  số lệnh: TB {P[:, 2].mean():.0f}"]
+             f"  trades: mean {P[:, 2].mean():.0f}"]
     out = evaluate.EVAL / m
     out.mkdir(parents=True, exist_ok=True)
     stem = f"gate_{a.arm}_{a.split}_{a.unclear}"

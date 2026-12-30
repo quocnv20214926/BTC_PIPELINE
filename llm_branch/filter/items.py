@@ -1,7 +1,6 @@
-"""Bước A của bộ lọc tin: gom Fed / FRED / CoinDesk thành một bảng chung và làm sạch.
+"""Step A of the news filter: put Fed / FRED / CoinDesk items into one table and clean it.
 
-Bảng chung (load_items): id, source ('fed'|'fred'|'coindesk'), kind, section, avail_utc (UTC), title, text, url,
-speaker_role, series_id. Thiết kế: docs/superpowers/specs/2026-11-26-news-filter-design.md (mục 3).
+Common table (load_items): id, source ('fed'|'fred'|'coindesk'), kind, section, avail_utc (UTC), title, text, url, speaker_role, series_id.
 """
 
 from __future__ import annotations
@@ -43,7 +42,7 @@ def jaccard(a: str, b: str) -> float:
 
 
 def condense(kind: str, text: str) -> str:
-    """Thông cáo giữ nguyên; biên bản FOMC từ phần nhận định kinh tế, <= 2000 từ; phát biểu / điều trần <= 800 từ."""
+    """Releases unchanged; FOMC minutes from the economic outlook on, <= 2000 words; speeches / testimony <= 800 words."""
     if kind == "fomc_minutes":
         i = text.find(MINUTES_MARKER)
         text = text[i:] if i >= 0 else text
@@ -54,6 +53,7 @@ def condense(kind: str, text: str) -> str:
     return " ".join(w[:n]) if len(w) > n else text
 
 
+# The Vietnamese labels below are part of the prompts of the saved runs; changing them would change every prompt.
 def _fmt(x: float, kind: str) -> str:
     if kind in ("pct", "qoq_ann"):
         return f"{x:+.2f}%"
@@ -111,7 +111,7 @@ def load_items(src_dir: Path) -> pd.DataFrame:
 
 
 def _dedupe(C: pd.DataFrame) -> pd.DataFrame:
-    keep, kept = [], []                                    # kept: (thời điểm, tiêu đề) các tin đã giữ
+    keep, kept = [], []                                    # kept: (time, title) of the items kept
     win = pd.Timedelta(hours=DEDUPE_HOURS)
     for i, r in C.sort_values("avail_utc").iterrows():
         kept = [(t, s) for t, s in kept if r.avail_utc - t <= win]
@@ -132,7 +132,7 @@ def clean(items: pd.DataFrame) -> pd.DataFrame:
                  & ~topic_title.str.contains(FED_EXCLUDE))
     D = D[~speech | ok_speech]
     is_cd = D.source == "coindesk"
-    if "edited_late" in D:                                 # tiêu đề / tóm tắt là bản sửa về sau -> có thể rò rỉ
+    if "edited_late" in D:                                 # title / summary are a later version -> possible look-ahead
         D = D[~(is_cd & D["edited_late"].fillna(False).astype(bool))]
         is_cd = D.source == "coindesk"
     sec = D.section.fillna("")

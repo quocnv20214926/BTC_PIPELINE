@@ -1,8 +1,8 @@
-"""Phần dùng chung cho các script lấy tin uy tín (thử nghiệm nhánh LLM).
+"""Shared by the news collectors.
 
-Mọi bản ghi đều có `avail_utc`: thời điểm SỚM NHẤT tin chắc chắn đã công khai. Nhánh LLM chỉ được dùng tin có
-avail_utc <= lúc ra nhận định, nên khi không biết giờ chính xác thì lấy giờ muộn (xem từng nguồn).
-Dữ liệu ghi vào historical_data/news_sources/<nguồn>/ (thư mục historical_data đã nằm trong .gitignore).
+Every record has `avail_utc`: the EARLIEST time at which the item was certainly public. The LLM may only read items with
+avail_utc <= the decision time, so an unknown time is replaced by a late one (see each source).
+Data go to historical_data/news_sources/<source>/ (historical_data is in .gitignore).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ UA = {"User-Agent": "BTC_PIPELINE research (thesis); contact: local"}
 
 
 def load_env(path: Path = ROOT / ".env") -> None:
-    """Đọc .env đơn giản (KEY=VALUE), không ghi đè biến môi trường đã có."""
+    """Read a simple .env (KEY=VALUE); variables that are already set are kept."""
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -35,7 +35,7 @@ def load_env(path: Path = ROOT / ".env") -> None:
 
 
 def get(url: str, params: dict | None = None, headers: dict | None = None, tries: int = 4, pause: float = 0.0):
-    """GET có thử lại (429 / 5xx / lỗi mạng). Trả về requests.Response; lỗi 4xx khác thì raise."""
+    """GET with retries (429 / 5xx / network errors). Returns requests.Response; other 4xx errors are raised."""
     for k in range(tries):
         try:
             r = requests.get(url, params=params, headers={**UA, **(headers or {})}, timeout=30)
@@ -62,7 +62,7 @@ def html_to_text(s: str) -> str:
 
 
 def et_to_utc(date_str: str, hhmm: str) -> pd.Timestamp:
-    """Ngày + giờ theo giờ New York (có DST) -> UTC."""
+    """Date and time in New York (with DST) -> UTC."""
     return pd.Timestamp(f"{date_str} {hhmm}").tz_localize("America/New_York").tz_convert("UTC")
 
 

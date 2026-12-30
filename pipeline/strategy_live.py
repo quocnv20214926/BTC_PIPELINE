@@ -20,9 +20,9 @@ The model must be retrained every quarter (walk-forward fold of the new quarter)
 The system does NOT place real orders: every order is paper (forward test).
 
 Environment variables:
-  STRATEGY_BUNDLE           artifacts/1h_strategy_v2/models_final.zip   (the old .joblib is still loadable if not yet converted)
+  STRATEGY_BUNDLE           artifacts/1h_strategy_v2/models_final.zip
   STRATEGY_HISTORY_DAYS     200
-  STRATEGY_MAX_WAIT_S       600     maximum wait for positioning data after the hour closes
+  STRATEGY_MAX_WAIT_S       420     maximum wait for positioning data after the hour closes
   STRATEGY_POLL_SECONDS     15      (2 while waiting for the data of a closed hour; the worker also wakes 1 s after each hour)
   STRATEGY_CATCHUP_HOURS    6       on restart: catch up signals for up to N past hours
   STRATEGY_MAX_ENTRY_DELAY_MIN 10   if the decision comes later than H + N minutes, do not enter the order (reason recorded as 'late')
@@ -36,7 +36,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
-import os
 import sys
 import time
 from pathlib import Path
@@ -46,7 +45,7 @@ import numpy as np
 import pandas as pd
 from psycopg.types.json import Jsonb
 
-from .core import INSTRUMENT, INTERVALS, MODEL_SIGNALS, STRATEGY_SOURCE, now_ms
+from .core import INSTRUMENT, INTERVALS, MODEL_SIGNALS, STRATEGY_SOURCE, env, env_bool, now_ms
 from .storage import connect, heartbeat
 from . import realistic_exec as rx
 from . import strategy_exec as sx
@@ -66,25 +65,9 @@ MISSING_HOUR_GIVEUP_MS = 30 * M1 # skip an uncomputable hour after 30m (DB+REST 
 POS_KINDS = {'oi': 'oi', 'top_acct_ratio': 'top_acct', 'top_ratio': 'top_pos', 'ratio': 'acct'}
 
 
-def env(name, default, cast=str):
-    v = os.getenv(name)
-    return cast(default if v in (None, '') else v)
-
-
-def resolve_bundle(path: Path) -> Path:
-    """The zip bundle (no pickle) is the default. If not yet converted, fall back to the .joblib file of the same name (with a warning)."""
-    if path.exists():
-        return path
-    legacy = path.with_suffix('.joblib')
-    if path.suffix == '.zip' and legacy.exists():
-        log.warning('%s not found, using the old bundle %s (pickle). To convert: python model_training/convert_bundle.py', path, legacy)
-        return legacy
-    return path
-
-
 class Settings:
     def __init__(self):
-        self.bundle_path = resolve_bundle(Path(env('STRATEGY_BUNDLE', 'artifacts/1h_strategy_v2/models_final.zip')))
+        self.bundle_path = Path(env('STRATEGY_BUNDLE', 'artifacts/1h_strategy_v2/models_final.zip'))
         self.source = env('STRATEGY_SOURCE', STRATEGY_SOURCE)
         self.history_days = env('STRATEGY_HISTORY_DAYS', '200', float)
         self.max_wait_ms = int(env('STRATEGY_MAX_WAIT_S', '420', float) * 1000)
@@ -94,7 +77,7 @@ class Settings:
         self.fill_bars = env('STRATEGY_FILL_BARS', '1m')
         self.start_equity = env('STRATEGY_START_EQUITY', '1.0', float)
         self.account_usdt = env('STRATEGY_ACCOUNT_USDT', env('ASSISTANT_ACCOUNT_USDT', '100000'), float)
-        self.realistic_exec = env('STRATEGY_REALISTIC_EXEC', '0').strip().lower() in ('1', 'true', 'yes', 'on')
+        self.realistic_exec = env_bool('STRATEGY_REALISTIC_EXEC', '0')
         self.ts_shift_ms = env('POSITIONING_TS_SHIFT_MS', '0', int)
         if self.fill_bars not in ('1m', '5m'):
             raise ValueError('STRATEGY_FILL_BARS must be 1m or 5m')
@@ -450,7 +433,7 @@ class Strategy:
         self.params = {k: getattr(self.p, k) for k in self.p.__dataclass_fields__}
         now_q = pd.Period(pd.to_datetime(now_ms(), unit='ms'), 'Q')
         if str(now_q) != self.bundle['trained_quarter']:
-            log.warning('bundle trained for %s, current quarter %s: retraining needed (train_strategy_h1.ipynb)',
+            log.warning('bundle trained for %s, current quarter %s: run model_training/retrain_quarter.py',
                         self.bundle['trained_quarter'], now_q)
 
     # -- hourly signal ---------------------------------------------------- #

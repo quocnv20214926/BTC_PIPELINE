@@ -1,4 +1,4 @@
-"""BTCUSDT H1 - TOUCH + DIRECTION strategy (configuration chosen on 2026-11-03, see report.md).
+"""BTCUSDT H1 - TOUCH + DIRECTION strategy (configuration: artifacts/1h_strategy_v2/config_locked.json).
 
 Every hour (1h candle t has just closed):
   1. TOUCH (modelv2): P(price touches +b or -b within the next 8 1h candles, measured from open[t+1]),
@@ -101,7 +101,7 @@ class StrategyConfig:
     nn_device: str = "auto"                              # auto = cuda if available
     nn_threads: int = 4
     # Blended Direction: p_up = 0.5 + sum w_k * (p_up_k - 0.5), blended per seed. {} = model_kind only.
-    # Production: {"xgb": 0.5, "lstm": 0.5} (exp_direction_blend.ipynb). Touch is always model_kind (xgb).
+    # Production: {"xgb": 0.5, "lstm": 0.5}. Touch is always model_kind (xgb).
     direction_blend: dict = field(default_factory=lambda: {"xgb": 0.5, "lstm": 0.5})
     # signals (rolling thresholds)
     touch_gate_days: int = 14
@@ -455,7 +455,9 @@ def walk_forward(D: Data, cfg: StrategyConfig, phase: str = "dev", seeds=None, l
             if f.exists():
                 z = np.load(f, allow_pickle=False)
                 if str(z["key"]) == key and "p_dtouch" in z.files:
-                    pt.append(z["p_touch"]); pu.append(z["p_up"]); pd_.append(z["p_dtouch"])
+                    pt.append(z["p_touch"])
+                    pu.append(z["p_up"])
+                    pd_.append(z["p_dtouch"])
                     metas.append(json.loads(str(z["meta"])))
                     continue
             if cfg.model_kind == "xgb":
@@ -465,7 +467,10 @@ def walk_forward(D: Data, cfg: StrategyConfig, phase: str = "dev", seeds=None, l
                 r = nn_models.fit_fold_nn(D, sp, cfg, s)
             np.savez_compressed(f, key=key, p_touch=r["p_touch"], p_up=r["p_up"], p_dtouch=r["p_dtouch"],
                                 meta=json.dumps(r["meta"]))
-            pt.append(r["p_touch"]); pu.append(r["p_up"]); pd_.append(r["p_dtouch"]); metas.append(r["meta"])
+            pt.append(r["p_touch"])
+            pu.append(r["p_up"])
+            pd_.append(r["p_dtouch"])
+            metas.append(r["meta"])
         F = pd.DataFrame({"fold": str(q), "sample": win, "t_ns": ds.timestamp_ns[win], "label_end_ns": ds.label_end_ns[win],
                           "close": ds.close[win], "b": ds.barrier_pct[win], "y_touch": lab["y_touch"][win],
                           "first": lab["first"][win],
@@ -515,64 +520,6 @@ def walk_forward_blend(D: Data, cfg: StrategyConfig, phase: str = "dev", seeds=N
         parts[k] = Pk
         reps.append(Rk.assign(model=k))
     return blend_direction(parts, cfg.direction_blend), pd.concat(reps, ignore_index=True)
-
-
-def walk_forward_direction(D: Data, cfg: StrategyConfig, P_base: pd.DataFrame, phase: str, seeds=None,
-                           log=print) -> pd.DataFrame:
-    """Retrain only Direction (label cfg.direction_label, model cfg.model_kind) on exactly the folds of P_base, keeping
-    p_touch unchanged. Returns P_base with p_up (ensemble + per seed) and p_dtouch replaced by those of the new Direction.
-    Cached in output_dir/folds/dir_{label}_{phase}_{quarter}_s{seed}.npz."""
-    seeds = tuple(cfg.seeds if seeds is None else seeds)
-    out = Path(cfg.output_dir) / "folds"
-    out.mkdir(parents=True, exist_ok=True)
-    frames = []
-    for qs, F in P_base.groupby("fold", sort=False):
-        q = pd.Period(qs, "Q")
-        sp = fold_split(D, q, cfg, int(F.t_ns.max()) + 1 if phase == "frozen" else None)
-        win = sp["window"]
-        if not np.array_equal(win, F["sample"].to_numpy()):
-            raise ValueError(f"{q}: window differs from P_base")
-        F = F.copy()
-        pu, pdt = [], []
-        t0 = time.time()
-        for s in seeds:
-            pre = "" if cfg.model_kind == "xgb" else \
-                f"{cfg.model_kind}{hashlib.sha1(json.dumps(cfg.nn_params, sort_keys=True).encode()).hexdigest()[:6]}_"
-            f = out / f"dir_{pre}{cfg.direction_label}_{phase}_{q}_s{s}.npz"
-            key = _cache_key(D, cfg, sp, s)
-            if f.exists():
-                z = np.load(f, allow_pickle=False)
-                if str(z["key"]) == key:
-                    pu.append(z["p_up"]); pdt.append(z["p_dtouch"])
-                    continue
-            if cfg.model_kind == "xgb":
-                dm, dbest = fit_direction(D, sp, cfg, s)
-                a, c = direction_proba(dm, dbest, D.xd[win])
-            else:
-                import nn_models
-                a, c = nn_models.scores(nn_models.fit_direction_nn(D, sp, cfg, s).predict_proba(win))
-            np.savez_compressed(f, key=key, p_up=a.astype(np.float32), p_dtouch=c.astype(np.float32))
-            pu.append(a.astype(np.float32)); pdt.append(c.astype(np.float32))
-        for s, a, c in zip(seeds, pu, pdt):
-            F[f"p_up_s{s}"], F[f"p_dtouch_s{s}"] = a, c
-        F["p_up"], F["p_dtouch"] = np.mean(pu, axis=0), np.mean(pdt, axis=0)
-        frames.append(F)
-        log(f"direction {cfg.model_kind} {cfg.direction_label} {phase} {q}: {time.time() - t0:.0f}s")
-    return pd.concat(frames, ignore_index=True)
-
-
-def direction_auc(D: Data, P: pd.DataFrame) -> pd.DataFrame:
-    """AUC of p_up by quarter: first-touch direction (hours that touched) and 8h direction (all hours: close[t+H] > open[t+1])."""
-    from sklearn.metrics import roc_auc_score
-    T = P[P.is_test]
-    r_end = D.ds.labels["r_end"][T["sample"].to_numpy()]
-    T = T.assign(up_end=r_end > 0)
-    rows = []
-    for q, g in T.groupby("fold", sort=False):
-        ok = (g.y_touch == 1) & (g["first"] != 0)
-        rows.append({"quarter": q, "AUC first-touch (touched)": roc_auc_score(g["first"][ok] == 1, g.p_up[ok]),
-                     "AUC 8h direction (all hours)": roc_auc_score(g.up_end, g.p_up)})
-    return pd.DataFrame(rows)
 
 
 # --------------------------------------------------------------------------- #
@@ -715,7 +662,10 @@ def make_signals(P: pd.DataFrame, cfg: StrategyConfig, touch_tops=None, dir_tops
         tt, tl, tsh = rolling_thresholds(F.t_ns.to_numpy(), p, pu, idx, cfg, tts, dts)
         R = F.iloc[idx][["fold", "sample", "t_ns", "close", "b", "y_touch", "first"]].copy()
         R["p_touch"], R["p_up"] = p[idx], pu[idx]
-        rows.append(R); TT.append(tt); TL.append(tl); TS.append(tsh)
+        rows.append(R)
+        TT.append(tt)
+        TL.append(tl)
+        TS.append(tsh)
     R = pd.concat(rows, ignore_index=True)
     TT, TL, TS = np.vstack(TT), np.concatenate(TL), np.concatenate(TS)
     d = R.p_up.to_numpy() - 0.5
@@ -1171,22 +1121,23 @@ def export_bundle(D: Data, cfg: StrategyConfig, path: str | None = None, log=pri
             d = d + w * (p_n - 0.5)
             msg += f", {k} epoch {nm.best_epoch} (onnx = torch, error {err:.1e})"
         models.append(m)
-        pt.append(r["p_touch"]); pu.append(0.5 + d)
+        pt.append(r["p_touch"])
+        pu.append(0.5 + d)
         log(msg)
     hist = pd.DataFrame({"t_ns": ds.timestamp_ns[win], "p_touch": np.mean(pt, axis=0), "p_up": np.mean(pu, axis=0)})
     import bundle_io
-    out = Path(path or Path(cfg.output_dir) / "models_final.zip")        # .zip = pickle-free format; .joblib = old version
+    out = Path(path or Path(cfg.output_dir) / "models_final.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
-    bundle_io.save_raw({"format": "portable-v2", "strategy": STRATEGY, "config": asdict(cfg), "models": models, "direction_blend": blend,
-                 "touch_names": list(ds.names), "dir_names": list(D.dir_names), "trained_quarter": str(q),
-                 "history": hist, "data_end_ns": int(ds.timestamp_ns[-1])}, out)
-    return out
+    return bundle_io.write_bundle(
+        {"format": "portable-v2", "strategy": STRATEGY, "config": asdict(cfg), "models": models, "direction_blend": blend,
+         "touch_names": list(ds.names), "dir_names": list(D.dir_names), "trained_quarter": str(q),
+         "history": hist, "data_end_ns": int(ds.timestamp_ns[-1])}, out)
 
 
 def load_bundle(path: str | Path) -> dict:
-    """Load a bundle: zip (pickle-free, the standard format) or an old joblib (only load trusted files you created yourself)."""
+    """Load the live bundle (pickle-free zip, see bundle_io)."""
     import bundle_io
-    b = bundle_io.load_raw(path)
+    b = bundle_io.read_bundle(path)
     if b.get("format") != "portable-v2":
         raise ValueError(f"{path}: is not a {STRATEGY} bundle (portable-v2)")
     b["config"] = config_from_dict(b["config"], b["config"].get("locked_from", ""))
@@ -1195,18 +1146,21 @@ def load_bundle(path: str | Path) -> dict:
     return b
 
 
-def predict_bundle(bundle: dict, x_touch: np.ndarray, x_dir: np.ndarray, ts_ns: np.ndarray | None = None) -> tuple:
+def predict_bundle(bundle: dict, x_touch: np.ndarray, x_dir: np.ndarray, ts_ns: np.ndarray | None = None,
+                   idx: np.ndarray | None = None) -> tuple:
     """(p_touch, p_up) ensemble over seeds; Direction blended per bundle['direction_blend'] (NN models predict with onnxruntime).
-    x_dir in time order, ts_ns = timestamps of the rows of x_dir; LSTM is only correct for rows with at least seq_len preceding rows."""
+    x_dir in time order, ts_ns = timestamps of its rows; LSTM is only correct for rows with at least seq_len preceding rows.
+    idx: predict only these rows (x_touch and x_dir are then the full tables)."""
     import nn_models
     blend = bundle.get("direction_blend") or {"xgb": 1.0}
-    pt = np.mean([mv2.predict_touch(m["touch"], x_touch) for m in bundle["models"]], axis=0)
+    xt, xd = (x_touch, x_dir) if idx is None else (x_touch[idx], x_dir[idx])
+    pt = np.mean([mv2.predict_touch(m["touch"], xt) for m in bundle["models"]], axis=0)
     pus = []
     for m in bundle["models"]:
-        d = blend.get("xgb", 0.0) * (direction_score(*m["direction"], x_dir) - 0.5)
+        d = blend.get("xgb", 0.0) * (direction_score(*m["direction"], xd) - 0.5)
         for k, w in blend.items():
             if k != "xgb":
-                d = d + w * (nn_models.scores(nn_models.predict_model(m["nn"][k], x_dir, ts_ns))[0] - 0.5)
+                d = d + w * (nn_models.scores(nn_models.predict_model(m["nn"][k], x_dir, ts_ns, idx))[0] - 0.5)
         pus.append(0.5 + d)
     return pt, np.mean(pus, axis=0)
 

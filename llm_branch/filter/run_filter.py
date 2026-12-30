@@ -1,9 +1,8 @@
-"""Chạy toàn bộ bộ lọc tin: bước A (làm sạch + phân nhóm) -> bước B (đo tác động 2024, trọng số) -> bản tin hằng ngày.
+"""Run the news filter: step A (clean + categorise) -> step B (effect in 2024, weights) -> daily digests.
 
-Chạy từ gốc BTC_PIPELINE:
     python llm_branch/filter/run_filter.py
-Kết quả ở historical_data/news_digest/: items_categorized.csv, filter_report.txt, impact_2024_h<H>.csv và, cho mỗi
-khung H (mặc định 4 và 24 giờ), thư mục h<H>/ gồm weights.json, official/<ngày>.md|json, digest_stats.csv.
+Output in historical_data/news_digest/: items_categorized.csv, filter_report.txt, impact_2024_h<H>.csv and, for each horizon H (default 4
+and 24 hours), a folder h<H>/ with weights.json, official/<day>.md|json, digest_stats.csv.
 """
 
 from __future__ import annotations
@@ -37,9 +36,9 @@ def main():
     ap.add_argument("--calib-start", default="2024-01-01")
     ap.add_argument("--calib-end", default="2025-01-01")
     ap.add_argument("--digest-start", default="2024-02-01")
-    ap.add_argument("--digest-end", default=None, help="mặc định: ngày sau tin mới nhất")
+    ap.add_argument("--digest-end", default=None, help="default: the day after the latest item")
     ap.add_argument("--n-boot", type=int, default=2000)
-    ap.add_argument("--horizons", type=int, nargs="+", default=[4, 24], help="khung đo tác động (giờ)")
+    ap.add_argument("--horizons", type=int, nargs="+", default=[4, 24], help="horizons of the effect (hours)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -48,13 +47,13 @@ def main():
         raw = load_items(Path(a.src))
         items = clean(raw)
         items["category"] = categorize(items)
-        print("== Bước A: số tin theo nguồn (trước -> sau làm sạch)")
-        print(pd.DataFrame({"trước": raw.source.value_counts(), "sau": items.source.value_counts()}).to_string())
-        print("\n== Số tin theo nhóm (toàn bộ / trong giai đoạn hiệu chỉnh)")
+        print("== Step A: items by source (before -> after cleaning)")
+        print(pd.DataFrame({"before": raw.source.value_counts(), "after": items.source.value_counts()}).to_string())
+        print("\n== Items by category (all / calibration period)")
         cal = items[(items.avail_utc >= pd.Timestamp(a.calib_start, tz="UTC"))
                     & (items.avail_utc < pd.Timestamp(a.calib_end, tz="UTC"))]
-        print(pd.DataFrame({"toàn bộ": items.category.value_counts(),
-                            "hiệu chỉnh": cal.category.value_counts()}).fillna(0).astype(int).to_string())
+        print(pd.DataFrame({"all": items.category.value_counts(),
+                            "calibration": cal.category.value_counts()}).fillna(0).astype(int).to_string())
         items.drop(columns=["text"]).to_csv(out / "items_categorized.csv", index=False)
 
         logc = load_prices(Path(a.prices), a.calib_start, a.calib_end)
@@ -65,18 +64,18 @@ def main():
             T.to_csv(out / f"impact_2024_h{H}.csv", index=False)
             sub = out / f"h{H}"
             save_weights(T, sub / "weights.json")
-            print(f"\n== Bước B (khung {H}h): tác động theo nhóm, hiệu chỉnh [{a.calib_start}, {a.calib_end})")
+            print(f"\n== Step B (horizon {H}h): effect by category, calibration [{a.calib_start}, {a.calib_end})")
             print(T.drop(columns=["horizon_h"]).round(3).to_string(index=False))
-            if H >= 24:                               # độ nhạy: loại mốc có tin cùng nhóm trong +-24h
+            if H >= 24:                               # sensitivity: without reference points that have an item of the same category within +-24h
                 X = group_impact(items, logc, a.calib_start, a.calib_end, n_boot=a.n_boot, horizon_h=H, excl_h=H)
                 X.to_csv(out / f"impact_2024_h{H}_excl{H}.csv", index=False)
-                print(f"\n-- Độ nhạy khung {H}h, loại mốc có tin cùng nhóm trong +-{H}h (chỉ để báo cáo)")
+                print(f"\n-- Sensitivity, horizon {H}h, without reference points near an item of the same category (+-{H}h; for the report only)")
                 print(X[["category", "n", "dropped", "impact", "ci_lo", "ci_hi", "keep"]].round(3)
                       .to_string(index=False))
             weights = json.loads((sub / "weights.json").read_text(encoding="utf-8"))
             S = write_range(items, weights, a.digest_start, end, sub / "official")
             S.to_csv(sub / "digest_stats.csv", index=False)
-            print(f"\n== Bản tin khung {H}h, {a.digest_start} -> {end}: {len(S)} ngày")
+            print(f"\n== Digests, horizon {H}h, {a.digest_start} -> {end}: {len(S)} days")
             print(S[["n_fed", "n_fred", "n_cd", "approx_tokens"]].describe(percentiles=[0.5, 0.95]).round(1)
                   .to_string())
     rep = buf.getvalue()

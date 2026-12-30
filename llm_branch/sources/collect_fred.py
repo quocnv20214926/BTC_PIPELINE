@@ -1,18 +1,17 @@
-"""Lấy số liệu kinh tế Mỹ quan trọng từ FRED / ALFRED (Fed St. Louis): BẢN CÔNG BỐ LẦN ĐẦU, kèm NGÀY công bố.
+"""Important US economic data from FRED / ALFRED (St. Louis Fed): the FIRST published value with its PUBLICATION DATE.
 
-Dùng API observations với output_type=4 ("Initial Release Only"): mỗi kỳ chỉ lấy giá trị công bố lần đầu, và
-realtime_start = ngày công bố đó. Như vậy LLM chỉ thấy đúng con số thị trường thấy hôm đó (không bị số điều chỉnh
-về sau làm rò rỉ tương lai).
+Uses the observations API with output_type=4 ("Initial Release Only"): only the first published value of each period, with
+realtime_start = its publication date. The LLM therefore sees the number the market saw that day, not a later revision.
 
-Cần FRED API key (miễn phí: https://fred.stlouisfed.org/docs/api/api_key.html), đặt trong .env:  FRED_API_KEY=...
-Giờ công bố (giờ New York): theo lịch thường lệ của cơ quan phát hành, ghi trong SERIES. Giờ là giả định chuẩn của
-từng loại số liệu; ngày lấy từ ALFRED nên luôn đúng.
+Needs a free FRED API key (https://fred.stlouisfed.org/docs/api/api_key.html) in .env:  FRED_API_KEY=...
+Release times (New York time) follow the usual schedule of each agency and are listed in SERIES. The time is the standard assumption
+for that series; the date comes from ALFRED and is always right.
 
-Lưu ý: FRED KHÔNG có số dự báo (consensus) -> không tính được "bất ngờ so với dự báo". Script tính thay đổi so với
-kỳ trước, với giá trị kỳ trước lấy từ CÙNG bản công bố (vintage có hiệu lực ngày công bố, output_type=1) — đúng con
-số cơ quan thống kê công bố hôm đó, kể cả khi kỳ trước được điều chỉnh cùng lúc (vd điều chỉnh năm của NFP).
+FRED has NO consensus forecast, so there is no "surprise". The script computes the change from the previous period, with the previous value
+taken from the SAME release (the vintage valid on the publication date, output_type=1): the number the agency published that day, also when
+the previous period was revised at the same time (e.g. the yearly NFP revision).
 
-Chạy từ gốc BTC_PIPELINE:  python llm_branch/sources/collect_fred.py --start 2023-06-01
+    python llm_branch/sources/collect_fred.py --start 2023-06-01
 """
 
 from __future__ import annotations
@@ -26,8 +25,8 @@ import pandas as pd
 from common import OUT, et_to_utc, get, load_env
 
 API = "https://api.stlouisfed.org/fred/series/observations"
-# series_id: (tên, giờ công bố ET, cách tính thay đổi: pct = % so với kỳ trước, diff = chênh lệch, qoq_ann = % quý
-# năm hoá, level = chỉ mức)
+# series_id: (name, release time ET, change: pct = % from the previous period, diff = difference, qoq_ann = annualised % per quarter,
+# level = level only)
 SERIES = {
     "CPIAUCSL": ("CPI (SA)", "08:30", "pct"),
     "CPILFESL": ("Core CPI (SA)", "08:30", "pct"),
@@ -58,7 +57,7 @@ def fetch(series_id: str, key: str, start: str) -> pd.DataFrame:
 
 
 def fetch_vintages(series_id: str, key: str, start: str) -> pd.DataFrame:
-    """Mọi vintage (output_type=1): mỗi dòng = giá trị của 1 kỳ trong khoảng [realtime_start, realtime_end]."""
+    """All vintages (output_type=1): each row = the value of one period valid in [realtime_start, realtime_end]."""
     s0 = (pd.Timestamp(start) - pd.DateOffset(years=2)).date().isoformat()
     r = get(API, params={"series_id": series_id, "api_key": key, "file_type": "json", "output_type": 1,
                          "realtime_start": s0, "realtime_end": "9999-12-31", "observation_start": s0},
@@ -72,8 +71,8 @@ def fetch_vintages(series_id: str, key: str, start: str) -> pd.DataFrame:
 
 
 def changes_same_vintage(first: pd.DataFrame, allv: pd.DataFrame, how: str) -> pd.Series:
-    """Thay đổi của mỗi lần công bố so với kỳ trước, với giá trị kỳ trước LẤY TỪ CÙNG BẢN CÔNG BỐ (vintage có hiệu
-    lực đúng ngày công bố). Tránh sai số khi kỳ trước bị điều chỉnh (vd điều chỉnh năm của NFP)."""
+    """Change of each release from the previous period, with the previous value taken from the SAME release (the vintage valid on the
+    publication date), so a revised previous period (e.g. the yearly NFP revision) gives no error."""
     out = []
     for r in first.itertuples():
         d = r.release_date
@@ -106,19 +105,19 @@ def main():
     load_env()
     key = os.environ.get("FRED_API_KEY")
     if not key:
-        raise SystemExit("Thiếu FRED_API_KEY trong .env (đăng ký miễn phí tại fred.stlouisfed.org).")
+        raise SystemExit("FRED_API_KEY missing in .env (free at fred.stlouisfed.org).")
     rows = []
     for sid, (name, hhmm, how) in SERIES.items():
         try:
             O = fetch(sid, key, a.start)
         except Exception as e:
-            print(f"  lỗi {sid}: {e}")
+            print(f"  error {sid}: {e}")
             continue
         try:
             V = fetch_vintages(sid, key, a.start)
             O["change"] = changes_same_vintage(O, V, how) if len(V) else transform(O, how)
         except Exception as e:
-            print(f"  {sid}: không lấy được vintage ({e}) -> dùng xấp xỉ bản công bố lần đầu")
+            print(f"  {sid}: no vintages ({e}) -> using the first releases as an approximation")
             O["change"] = transform(O, how)
         O = O[O.release_date >= a.start]
         for r in O.itertuples():
@@ -126,12 +125,12 @@ def main():
                          "release_date": r.release_date, "value": r.value,
                          "change": None if pd.isna(r.change) else round(float(r.change), 4), "change_kind": how,
                          "avail_utc": et_to_utc(r.release_date, hhmm).isoformat()})
-        print(f"  {sid:9s} {name:32s} {len(O):4d} lần công bố")
+        print(f"  {sid:9s} {name:32s} {len(O):4d} releases")
     D = pd.DataFrame(rows).sort_values("avail_utc")
     out = OUT / "fred" / "us_releases.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     D.to_csv(out, index=False)
-    print(f"Xong: {len(D)} lần công bố -> {out}")
+    print(f"Done: {len(D)} releases -> {out}")
 
 
 if __name__ == "__main__":

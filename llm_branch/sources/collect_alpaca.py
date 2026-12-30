@@ -1,16 +1,16 @@
-"""Lấy tin lịch sử của Benzinga (hãng tin tài chính chuyên nghiệp) qua News API của Alpaca.
+"""Historical Benzinga news (a professional financial news agency) through the Alpaca News API.
 
-Cần tài khoản Alpaca miễn phí (https://alpaca.markets, gói Basic / paper trading là đủ). Đặt trong .env:
+Needs a free Alpaca account (https://alpaca.markets, the Basic / paper trading plan is enough). In .env:
     ALPACA_API_KEY_ID=...
     ALPACA_API_SECRET_KEY=...
-Hai tập tin:
-  - crypto : tin gắn mã BTCUSD (và các mã crypto lớn trong --symbols);
-  - market : MỌI tin (không lọc mã) -> tin vĩ mô / thị trường chung. Nhiều tin, nên có thể giới hạn bằng --market 0.
-Giờ công khai: created_at (giờ đăng của Benzinga). Tin sửa sau (updated_at > created_at + 10 phút) được đánh dấu
-edited_late; nội dung lấy về là bản cuối, nên khi làm feature có thể chỉ dùng tiêu đề cho tin edited_late.
+Two files:
+  - crypto : items tagged BTCUSD (and the other symbols in --symbols);
+  - market : ALL items (no symbol filter), i.e. macro / general market news; --market 0 skips it.
+Availability time: created_at. Items edited more than 10 minutes later are marked edited_late: the text returned is the last version, so
+only their title should be used.
 
-Chạy từ gốc BTC_PIPELINE:  python llm_branch/sources/collect_alpaca.py --start 2024-01-01
-Chạy lại: tiếp tục từ tin cuối đã lưu.
+    python llm_branch/sources/collect_alpaca.py --start 2024-01-01
+Running again continues after the last saved item.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def pull(name: str, start: str, end: str, symbols: str | None, headers: dict) ->
     if len(have):
         start = pd.to_datetime(have["created_at"], utc=True).max().isoformat()
         seen = set(have["id"])
-        print(f"{name}: đã có {len(have):,} tin, tiếp tục từ {start}")
+        print(f"{name}: {len(have):,} items saved, continuing from {start}")
     else:
         seen = set()
     params = {"start": start, "end": end, "limit": 50, "sort": "asc", "include_content": "true"}
@@ -40,7 +40,7 @@ def pull(name: str, start: str, end: str, symbols: str | None, headers: dict) ->
     token, n, pages = None, 0, 0
     while True:
         p = dict(params, **({"page_token": token} if token else {}))
-        js = get(API, params=p, headers=headers, pause=0.35).json()            # gói free: 200 lượt / phút
+        js = get(API, params=p, headers=headers, pause=0.35).json()            # free plan: 200 calls / minute
         rows = []
         for a in js.get("news", []):
             if a["id"] in seen:
@@ -59,7 +59,7 @@ def pull(name: str, start: str, end: str, symbols: str | None, headers: dict) ->
         token = js.get("next_page_token")
         if pages % 40 == 0:
             last = rows[-1]["created_at"] if rows else "?"
-            print(f"  {name}: {n:,} tin mới, tới {last}")
+            print(f"  {name}: {n:,} new items, up to {last}")
         if not token:
             break
     print(f"{name}: +{n:,} tin -> {out}")
@@ -70,12 +70,12 @@ def main():
     ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default=None)
     ap.add_argument("--symbols", default="BTCUSD,ETHUSD")
-    ap.add_argument("--market", type=int, default=1, help="1 = lấy cả tin thị trường chung (không lọc mã)")
+    ap.add_argument("--market", type=int, default=1, help="1 = also the general market news (no symbol filter)")
     a = ap.parse_args()
     load_env()
     kid, sec = os.environ.get("ALPACA_API_KEY_ID"), os.environ.get("ALPACA_API_SECRET_KEY")
     if not kid or not sec:
-        raise SystemExit("Thiếu ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY trong .env (tài khoản Alpaca miễn phí).")
+        raise SystemExit("ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY missing in .env (free Alpaca account).")
     h = {"Apca-Api-Key-Id": kid, "Apca-Api-Secret-Key": sec}
     end = a.end or pd.Timestamp.now(tz="UTC").isoformat()
     start = pd.Timestamp(a.start, tz="UTC").isoformat()

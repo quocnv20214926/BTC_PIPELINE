@@ -19,7 +19,7 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "model_training")]
+sys.path[:0] = [str(ROOT), str(ROOT / "model_training"), str(ROOT / "data_collection")]
 
 import collect_positioning as cp  # noqa: E402
 import positioning_data as pdm  # noqa: E402

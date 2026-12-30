@@ -1,14 +1,12 @@
-"""Dữ liệu cho thử nghiệm LLM dự đoán chế độ thị trường 7 ngày.
-
-Mọi khối đầu vào cho ngày D chỉ dùng thông tin có trước D 00:00 UTC.
-- daily_close(s5): giá đóng cửa lúc 00:00 UTC (close của nến 5m cuối cùng trước nửa đêm).
-- make_labels(c, k): r7 = log(C[D+7]/C[D]), sigma7 = độ lệch chuẩn lợi suất ngày của 30 ngày tới D * sqrt(7),
-  nhãn up nếu r7/sigma7 > k, down nếu < -k, còn lại unclear.
-- price_block(c, D): thống kê giá dạng % (không có mức giá tuyệt đối, để model khó "nhận ra" ngày).
-- official_sections(D): bản tin Fed + FRED từ historical_data/news_digest/h4/official/<D>.md (bỏ phần CoinDesk).
-- coindesk_items() + select_news(N, D): tin trong [D-7 ngày, D).
-(Nguồn Telegram đã gỡ khỏi dự án ngày 2026-11-29; kết quả nhánh E3 cũ vẫn giữ trong historical_data/llm/runs.)
-- mask_dates(text, D): thay ngày tháng bằng ngày tương đối (D-k, T-m) cho thử nghiệm E6.
+"""Data of the 7-day market-regime experiment. Every input block of day D uses only information from before D 00:00 UTC.
+- daily_close(s5): price at 00:00 UTC (close of the last 5m candle before midnight).
+- make_labels(c, k): r7 = log(C[D+7]/C[D]), sigma7 = standard deviation of the daily returns of the 30 days up to D * sqrt(7);
+  up if r7/sigma7 > k, down if < -k, otherwise unclear.
+- price_block(c, D): price statistics in % (no absolute level, so that the model cannot easily recognise the date).
+- official_sections(D): Fed + FRED digest from historical_data/news_digest/h4/official/<D>.md (without the CoinDesk section).
+- coindesk_items() + select_news(N, D): items in [D-7 days, D).
+- mask_dates(text, D): dates replaced by relative dates (D-k, T-m) for arm E6.
+The Vietnamese labels of the digests and masks are part of the prompts of the saved runs; changing them would change every prompt.
 """
 
 from __future__ import annotations
@@ -33,7 +31,7 @@ SIGMA_DAYS = 30
 LABELS = ("up", "down", "unclear")
 
 
-# --------------------------------------------------------------------------- giá và nhãn
+# --------------------------------------------------------------------------- prices and labels
 def load_5m_close(path: Path = PRICES_5M, start: str = "2023-06-01") -> pd.Series:
     df = pd.read_csv(path)
     tcol = "timestamp" if "timestamp" in df else ("open_time_utc" if "open_time_utc" in df else None)
@@ -44,7 +42,7 @@ def load_5m_close(path: Path = PRICES_5M, start: str = "2023-06-01") -> pd.Serie
 
 
 def daily_close(s5: pd.Series) -> pd.Series:
-    """Index = D 00:00 UTC, giá = close của nến 5m cuối cùng mở trong [D-1, D)."""
+    """Index = D 00:00 UTC, value = close of the last 5m candle opened in [D-1, D)."""
     c = s5.resample("1D", closed="left", label="right").last()
     return c.dropna()
 
@@ -84,9 +82,9 @@ def price_block(c: pd.Series, D: pd.Timestamp) -> str:
     ])
 
 
-# --------------------------------------------------------------------------- bản tin chính thức
+# --------------------------------------------------------------------------- official digest
 def parse_digest(md: str) -> list[tuple[str, list[str]]]:
-    """Tách bản tin .md thành [(tên mục, [tin])], bỏ dòng tiêu đề và mục CoinDesk."""
+    """Split a digest into [(section, [items])], without the title line and the CoinDesk section."""
     out = []
     for block in re.split(r"^## ", md, flags=re.M)[1:]:
         name, _, body = block.partition("\n")
@@ -105,7 +103,7 @@ def official_sections(D: pd.Timestamp, digest_dir: Path = DIGEST_DIR) -> list[tu
     return parse_digest(p.read_text(encoding="utf-8"))
 
 
-# --------------------------------------------------------------------------- che ngày (E6)
+# --------------------------------------------------------------------------- date masking (E6)
 MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December|"
           "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec")
 
@@ -137,7 +135,7 @@ def mask_dates(text: str, D: pd.Timestamp) -> str:
 
 # --------------------------------------------------------------------------- CoinDesk
 def select_news(N: pd.DataFrame, D: pd.Timestamp, n: int = 40, per_cat: int = 8) -> pd.DataFrame:
-    """N: cột t (UTC), cat, prio, text. Lấy tin trong [D-7 ngày, D), ưu tiên prio rồi độ mới, tối đa per_cat / nhóm."""
+    """N: columns t (UTC), cat, prio, text. Items in [D-7 days, D) by prio, then recency, at most per_cat per category."""
     W = N[(N.t >= D - WINDOW) & (N.t < D)].sort_values(["prio", "t"], ascending=[False, False])
     keep, cnt = [], {}
     for i, c in zip(W.index, W.cat):

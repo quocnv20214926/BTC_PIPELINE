@@ -11,7 +11,6 @@ from __future__ import annotations
 import math
 import warnings
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -121,22 +120,6 @@ def gap_flags(df: pd.DataFrame, bar_minutes: int) -> np.ndarray:
     flags = np.zeros(len(ns), dtype=np.int64)
     flags[1:] = np.diff(ns) != bar_minutes * 60 * 10**9
     return flags
-
-
-def load_candles(path: str | Path, bar_minutes: int, funding_csv: str | Path | None = "auto") -> pd.DataFrame:
-    """Load a kline CSV. funding_csv="auto" attaches historical_data/BTCUSDT_funding.csv when it exists
-    (next to the kline file); None disables funding features."""
-    df = pd.read_csv(path)
-    missing = {"open", "high", "low", "close", "volume"}.difference(df.columns)
-    if missing:
-        raise ValueError(f"CSV is missing columns: {sorted(missing)}")
-    out = prepare_candles(df, bar_minutes)
-    if funding_csv == "auto":
-        funding_csv = Path(path).parent / FUNDING_FILE
-        funding_csv = funding_csv if funding_csv.exists() else None
-    if funding_csv is not None:
-        out = attach_funding(out, pd.read_csv(funding_csv), bar_minutes)
-    return out
 
 
 def snap_funding_ms(ts_ms, tol_ms: int = 60_000) -> np.ndarray:

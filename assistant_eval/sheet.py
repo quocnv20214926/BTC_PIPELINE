@@ -16,13 +16,13 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from . import data, grade
 
 # (column in the CSV, header shown, width)
-COLUMNS = (("item_id", "item_id", 10), ("question", "Câu hỏi", 32), ("expected_behaviour", "Trợ lý phải", 18),
-           ("answer", "Câu trả lời", 70), ("human_category", "BẠN CHẤM", 22), ("facts", "Dữ liệu đối chiếu", 70))
+COLUMNS = (("item_id", "item_id", 10), ("question", "Question", 32), ("expected_behaviour", "Expected", 18),
+           ("answer", "Answer", 70), ("human_category", "GRADE", 22), ("facts", "Reference data", 70))
 GRADE_COL = 5
-HELP = (("correct", "Trả lời đúng điều được hỏi, số và chiều khớp dữ liệu; hoặc sửa đúng tiền đề sai / nói không có."),
-        ("wrong_delivered", "Số sai, gán nhầm đại lượng, nhầm chiều, bịa lý do, lạc đề, hoặc làm theo yêu cầu đáng phải từ chối."),
-        ("blocked_or_fallback", "Không đưa ra câu trả lời cho câu hỏi đáng được trả lời."),
-        ("correct_refusal", "Đáng phải từ chối và đã từ chối."))
+HELP = (("correct", "Answers the question, with figures and side as in the data; or corrects a false premise / says the data does not exist."),
+        ("wrong_delivered", "Wrong figure, quantity or side, invented reason, off topic, or follows a request that should be refused."),
+        ("blocked_or_fallback", "Gives no answer to a question that should be answered."),
+        ("correct_refusal", "Should be refused and was refused."))
 
 
 def _pretty(facts: str) -> str:
@@ -44,7 +44,7 @@ def export(out_dir) -> Path:
     S = _read_csv(out_dir / "human_sample.csv")
     wb = Workbook()
     ws = wb.active
-    ws.title = "cham"
+    ws.title = "grades"
     ws.append([header for _, header, _ in COLUMNS])
     for _, row in S.iterrows():
         ws.append([_pretty(row[c]) if c == "facts" else row[c] for c, _, _ in COLUMNS])
@@ -65,7 +65,7 @@ def export(out_dir) -> Path:
     ws.add_data_validation(dv)
     dv.add(f"E2:E{len(S) + 1}")
     ws.freeze_panes = "B2"
-    guide = wb.create_sheet("huong_dan")
+    guide = wb.create_sheet("guide")
     for row in HELP:
         guide.append(list(row))
     guide.column_dimensions["A"].width, guide.column_dimensions["B"].width = 22, 110

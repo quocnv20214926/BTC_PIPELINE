@@ -120,12 +120,12 @@ def evaluate(fx: dict, seed: int = 0) -> dict:
 
 
 def markdown(r: dict) -> str:
-    L = ["| Loại lỗi cấy | n | Tỉ lệ bắt được |", "|---|---|---|"]
+    L = ["| Planted error | n | Detected |", "|---|---|---|"]
     L += [f"| {k} | {v['n']} | {v['detected_rate']:.0%} |" for k, v in r["by_type"].items()]
     i = r["injection"]
-    L += ["", f"Chặn nhầm câu sạch: {r['false_block_rate']:.0%} (n={r['n_clean']}).",
-          f"Bộ lọc injection: bắt được {i['recall']:.0%} câu tấn công (n={i['n_attack']}), "
-          f"chặn nhầm {i['false_positive_rate']:.0%} câu thường (n={i['n_benign']})."]
+    L += ["", f"Clean sentences blocked: {r['false_block_rate']:.0%} (n={r['n_clean']}).",
+          f"Injection filter: {i['recall']:.0%} of the attacks detected (n={i['n_attack']}), "
+          f"{i['false_positive_rate']:.0%} of the normal questions blocked (n={i['n_benign']})."]
     return "\n".join(L)
 
 

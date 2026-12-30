@@ -29,28 +29,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "model_training"))
 
-import modelv2 as mv2  # noqa: E402
-import nn_models  # noqa: E402
 import strategy_h1 as st  # noqa: E402
 
 V2 = ROOT / "artifacts" / "1h_strategy_v2"
 H_NS = 3_600_000_000_000
 CHECK_DAYS = 30
-
-
-def predict(b: dict, D, idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Same as refresh_bundle.extend: mean over seeds; direction = 0.5 * XGB + 0.5 * LSTM (per direction_blend)."""
-    ds = D.ds
-    blend = b.get("direction_blend") or {"xgb": 1.0}
-    pt = np.mean([mv2.predict_touch(m["touch"], ds.x[idx]) for m in b["models"]], axis=0)
-    pus = []
-    for m in b["models"]:
-        d = blend.get("xgb", 0.0) * (st.direction_score(*m["direction"], D.xd[idx]) - 0.5)
-        for k, w in blend.items():
-            if k != "xgb":
-                d = d + w * (nn_models.scores(nn_models.predict_model(m["nn"][k], D.xd, ds.timestamp_ns, idx))[0] - 0.5)
-        pus.append(0.5 + d)
-    return pt, np.mean(pus, axis=0)
 
 
 def signals_from(H: pd.DataFrame, out_t: np.ndarray, cfg) -> pd.DataFrame:
@@ -117,7 +100,7 @@ def main():
         f"{pd.to_datetime(t_all[new[-1]], utc=True):%Y-%m-%d %H:%M} ({len(new)} hours); positioning available until "
         f"{pd.to_datetime(pos_end, utc=True):%Y-%m-%d %H:%M}")
 
-    pt, pu = predict(b, D, np.r_[chk, new])
+    pt, pu = st.predict_bundle(b, ds.x, D.xd, ds.timestamp_ns, np.r_[chk, new])
     P = pd.DataFrame({"t_ns": t_all[np.r_[chk, new]], "p_touch": pt, "p_up": pu,
                       "b": ds.barrier_pct[np.r_[chk, new]], "close": ds.close[np.r_[chk, new]]})
 

@@ -80,7 +80,7 @@ def to_rows(closed: pd.DataFrame, open_: pd.DataFrame, signals: pd.DataFrame, ex
                        "thr_touch": _num(w.thr_touch), "thr_long": _num(w.thr_long), "thr_short": _num(w.thr_short)},
             "decision": {"good": True, "side": "LONG" if side > 0 else "SHORT", "tp_ref": row["tp"], "sl_ref": row["sl"],
                          "rule": "touch top 20% (14 days) + Direction top 10% balanced across both sides (90 days); "
-                                 "TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 9h"},
+                                 "TP 1.0b, SL 1.0b, entry limit_pullback, max 5 orders, hold at most 8h"},
             "explain": explains.get(h)})
     equity = 1.0
     for row in sorted((t for t in trades if t["r_net"] is not None), key=lambda t: t["exit_ms"]):

@@ -1,7 +1,6 @@
-"""Phân nhóm tin bằng quy tắc dạng dữ liệu (mục 3 của thiết kế). Nhóm đầu tiên khớp được chọn.
+"""Assign each item to a category with data-driven rules; the first matching category wins.
 
-Fed theo loại văn bản + chức danh người nói; FRED theo series_id; CoinDesk theo regex trên tiêu đề + 300 ký tự đầu
-của mô tả. Muốn thêm bộ quy tắc tiếng Việt (Telegram) thì thêm các dòng RULES với source tương ứng.
+Fed: document type + role of the speaker; FRED: series_id; CoinDesk: regex on the title + the first 300 characters of the description.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ BTC = r"bitcoin|\bBTC\b|crypto (?:market|prices|stocks)|digital assets?"
 ALTS = (r"\bether\b|\bETH\b|ethereum|solana|\bSOL\b|\bXRP\b|ripple|dogecoin|\bDOGE\b|memecoin|meme coin|cardano|"
         r"\bADA\b|avalanche|\bAVAX\b|polkadot|chainlink|\bLINK\b|\bTON\b|toncoin|tron|\bTRX\b|shiba|\bPEPE\b|"
         r"\bSUI\b|aptos|hyperliquid|\bHYPE\b|litecoin|\bLTC\b|\bBNB\b|altcoin|token")
-# (nhóm, nguồn, regex) — thứ tự quan trọng: vĩ mô / ETF trước tường thuật giá
+# (category, source, regex); the order matters: macro / ETF before price reports
 RULES: list[tuple[str, str, str]] = [
     ("cd_etf_flows", "coindesk", r"\bETFs?\b|\bETPs?\b|inflows?|outflows?|BlackRock|\bIBIT\b|Grayscale|Fidelity|"
                                  r"spot (?:bitcoin|ether) fund"),

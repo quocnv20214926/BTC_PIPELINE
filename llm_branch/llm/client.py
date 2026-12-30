@@ -1,4 +1,4 @@
-"""Gọi OpenAI Responses API cho nhánh LLM (dùng chung cho run_llm.py và check_llm.py)."""
+"""Calls of the OpenAI Responses API (shared by run_llm.py and check_llm.py)."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ def make_client(max_retries: int = 6):
     try:
         import openai
     except ImportError:
-        raise SystemExit("Chưa cài thư viện: pip install openai")
+        raise SystemExit("Library missing: pip install openai")
     return openai.OpenAI(api_key=config.api_key(), max_retries=max_retries, timeout=120)
 
 
 def check_model(model_id: str):
-    """Chặn trước khi gọi: tên model của nhà cung cấp khác (ví dụ LLM_MODEL=claude-... còn sót trong .env)."""
+    """Stop before the call if the model belongs to another provider (e.g. an old LLM_MODEL=claude-... in .env)."""
     if not model_id.startswith("gpt-"):
-        raise SystemExit(f"Model {model_id!r} không phải model OpenAI. Sửa LLM_MODEL trong .env (ví dụ {config.DEFAULT_MODEL}) "
-                         "hoặc truyền --model. Kết quả Claude cũ chỉ còn chấm lại được (evaluate.py), không gọi lại.")
+        raise SystemExit(f"Model {model_id!r} is not an OpenAI model. Set LLM_MODEL in .env (e.g. {config.DEFAULT_MODEL}) "
+                         "or pass --model. The old Claude runs can only be scored again (evaluate.py).")
 
 
 def call(client, model_id: str, system: str | None, user: str) -> tuple[str, dict]:

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import time
 import uuid
 from decimal import Decimal
@@ -56,6 +57,16 @@ MODEL_SIGNALS = 'signals.model.v1'
 # VERSION goes into the event/window ID so that a schema change produces a new
 # identifier instead of silently overwriting data created by the old version.
 VERSION = 'raw-window-v1'
+
+
+def env(name, default, cast=str):
+    """Environment variable with a default; an empty value counts as missing."""
+    v = os.getenv(name)
+    return cast(default if v in (None, '') else v)
+
+
+def env_bool(name, default):
+    return env(name, default).strip().lower() in ('1', 'true', 'yes', 'on')
 
 
 def now_ms():

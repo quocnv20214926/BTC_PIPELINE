@@ -30,14 +30,13 @@ from __future__ import annotations
 import html
 import logging
 import math
-import os
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 from psycopg.types.json import Jsonb
 
-from .core import INSTRUMENT, STRATEGY_SOURCE, now_ms
+from .core import INSTRUMENT, STRATEGY_SOURCE, env, env_bool, now_ms
 from .storage import connect, heartbeat
 
 log = logging.getLogger(__name__)
@@ -46,15 +45,6 @@ M1, M5, H1 = 60_000, 300_000, 3_600_000
 SYMBOL = INSTRUMENT.split(':')[-1]          # binance:usdm:BTCUSDT -> BTCUSDT
 STATUS_NAME = {'TP': 'TP', 'SL': 'SL', 'ANOMALY': 'Fast exit (abnormal 5m candle)', 'TIMEOUT': 'Holding time expired'}
 STATUS_ICON = {'TP': '✅', 'SL': '❌', 'ANOMALY': '⚡', 'TIMEOUT': '⏱'}
-
-
-def env(name, default, cast=str):
-    value = os.getenv(name)
-    return cast(default if value in (None, '') else value)
-
-
-def env_bool(name, default):
-    return env(name, default).strip().lower() in ('1', 'true', 'yes', 'on')
 
 
 # --------------------------------------------------------------------------- #

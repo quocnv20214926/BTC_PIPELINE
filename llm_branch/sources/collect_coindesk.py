@@ -1,14 +1,13 @@
-"""Lấy tin crypto từ CoinDesk (hãng tin crypto lớn, thành lập 2013) qua trang lưu trữ công khai, không cần key.
+"""Crypto news from CoinDesk (founded 2013) through its public archive pages; no key needed.
 
-Bước 1 - danh sách: https://www.coindesk.com/sitemap/archive/{năm}/{trang} -> URL + tiêu đề + ngày của mọi bài.
-Bước 2 - chi tiết: mở từng bài lấy GIỜ ĐĂNG chính xác (meta article:published_time / JSON-LD datePublished) và
-         phần mô tả ngắn (meta description). KHÔNG lưu toàn văn bài báo.
-Giờ công khai (avail_utc): giờ đăng của bài; bài không đọc được giờ -> 23:59 giờ New York ngày ghi trên danh sách.
---filter: chỉ lấy chi tiết các bài có tiêu đề khớp regex (mặc định: bài về BTC, thị trường chung, vĩ mô, quy định)
-để giảm số trang phải mở; --filter "" = mọi bài.
+Step 1, list: https://www.coindesk.com/sitemap/archive/{year}/{page} -> URL, title and date of every article.
+Step 2, detail: opens each article for its exact PUBLICATION TIME (meta article:published_time / JSON-LD datePublished) and the short
+description (meta description). The full text is NOT stored.
+Availability time (avail_utc): the publication time; if it cannot be read, 23:59 New York time of the listed date.
+--filter: open only articles whose title matches this regex (default: BTC, general market, macro, regulation); "" = all.
 
-Chạy từ gốc BTC_PIPELINE:  python llm_branch/sources/collect_coindesk.py --start 2024-01-01
-Chạy lại: bỏ qua bài đã có. Bước 2 mở 4 bài song song (--workers): khoảng 11 nghìn bài mất 1-2 giờ.
+    python llm_branch/sources/collect_coindesk.py --start 2024-01-01
+Running again skips saved articles. Step 2 opens 4 articles in parallel (--workers): about 11 thousand articles take 1-2 hours.
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from common import OUT, et_to_utc, get, html_to_text, read_jsonl, write_jsonl
 BASE = "https://www.coindesk.com"
 BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                          "Chrome/124.0 Safari/537.36", "Accept-Language": "en-US,en;q=0.9"}
-# link bài ở bất kỳ đâu trong trang (thẻ <a> hoặc dữ liệu JSON của trang), dạng /<mục>/YYYY/MM/DD/<slug>
+# article links anywhere in the page (<a> tags or the JSON data of the page): /<section>/YYYY/MM/DD/<slug>
 PATH_RE = re.compile(r'(?:https:(?:\\?/){2}www\.coindesk\.com)?((?:\\?/)[a-z0-9-]+(?:(?:\\?/)[a-z0-9-]+)?(?:\\?/)'
                      r'(\d{4})(?:\\?/)(\d{2})(?:\\?/)(\d{2})(?:\\?/)[a-z0-9-]+)', re.I)
 A_RE = re.compile(r'<a[^>]+href="(?:https://www\.coindesk\.com)?(/[^"?#]+)"[^>]*>(.*?)</a>', re.S | re.I)
@@ -40,7 +39,7 @@ def list_year(year: int, max_pages: int = 60) -> pd.DataFrame:
         try:
             raw = get(f"{BASE}/sitemap/archive/{year}/{p}", headers=BROWSER, pause=0.5).content.decode("utf-8", "replace")
         except Exception as e:
-            print(f"  {year} trang {p}: {e} -> dừng năm này")
+            print(f"  {year} page {p}: {e} -> stopping this year")
             break
         titles = {h: html_to_text(t) for h, t in A_RE.findall(raw)}
         new = 0
@@ -53,10 +52,10 @@ def list_year(year: int, max_pages: int = 60) -> pd.DataFrame:
             new += 1
             slug_title = path.rstrip("/").split("/")[-1].replace("-", " ")
             rows.append({"url": url, "title": titles.get(path) or slug_title, "list_date": f"{y}-{m}-{d}"})
-        print(f"  {year} trang {p}: +{new} bài")
+        print(f"  {year} page {p}: +{new} articles")
         if new == 0:
             if p == 1:
-                print("  KHÔNG tìm thấy link bài nào: cấu trúc trang có thể đã đổi. 600 ký tự đầu phần thân trang:")
+                print("  NO article link found: the page structure may have changed. First 600 characters of the body:")
                 print("  " + html_to_text(raw)[:600].replace("\n", " "))
             break
     return pd.DataFrame(rows)
@@ -80,16 +79,16 @@ def main():
     ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default=None)
     ap.add_argument("--filter", default=DEFAULT_FILTER)
-    ap.add_argument("--workers", type=int, default=4, help="số bài mở song song")
+    ap.add_argument("--workers", type=int, default=4, help="articles opened in parallel")
     a = ap.parse_args()
     end = pd.Timestamp(a.end) if a.end else pd.Timestamp.now()
     d = OUT / "coindesk"
     idx_f, out = d / "index.csv", d / "articles.jsonl"
     d.mkdir(parents=True, exist_ok=True)
-    print("Bước 1: danh sách bài...")
+    print("Step 1: list of articles...")
     I = pd.concat([list_year(y) for y in range(pd.Timestamp(a.start).year, end.year + 1)], ignore_index=True)
     if I.empty:
-        raise SystemExit("Không lấy được danh sách bài.")
+        raise SystemExit("The list of articles could not be read.")
     I = I[(I.list_date >= a.start) & (I.list_date <= end.date().isoformat())].drop_duplicates("url")
     I.to_csv(idx_f, index=False)
     warnings.filterwarnings("ignore", message="This pattern is interpreted as a regular expression")
@@ -98,8 +97,8 @@ def main():
     have = read_jsonl(out)
     done = set(have["url"]) if len(have) else set()
     todo = sel[~sel.url.isin(done)].sort_values("list_date")
-    print(f"{len(I):,} bài trong khoảng, {len(sel):,} khớp bộ lọc, đã có {len(sel) - len(todo):,}, cần mở {len(todo):,}")
-    print(f"Bước 2: giờ đăng + mô tả ({a.workers} luồng song song)...")
+    print(f"{len(I):,} articles in the range, {len(sel):,} match the filter, {len(sel) - len(todo):,} saved, to open: {len(todo):,}")
+    print(f"Step 2: publication time and description ({a.workers} threads)...")
 
     def fetch_one(r):
         raw = get(r.url, headers=BROWSER, pause=0.4).content.decode("utf-8", "replace")
@@ -123,16 +122,16 @@ def main():
             try:
                 buf.append(f.result())
             except Exception as e:
-                print(f"  lỗi {futs[f].url}: {e}")
+                print(f"  error {futs[f].url}: {e}")
             done_n += 1
-            if len(buf) >= 50:                                  # ghi theo lô (chỉ luồng chính ghi file)
+            if len(buf) >= 50:                                  # write in batches (only the main thread writes)
                 write_jsonl(buf, out, mode="a")
                 buf = []
             if done_n % 500 == 0:
                 print(f"  {done_n:,}/{len(todo):,}")
     write_jsonl(buf, out, mode="a")
     D = read_jsonl(out)
-    print(f"Xong: {len(D):,} bài -> {out} | đọc được giờ đăng: {D['published'].notna().mean():.0%}")
+    print(f"Done: {len(D):,} articles -> {out} | publication time found: {D['published'].notna().mean():.0%}")
 
 
 if __name__ == "__main__":

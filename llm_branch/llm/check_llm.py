@@ -1,13 +1,13 @@
-"""Kiểm tra khoá API và đo rò rỉ kiến thức của model.
+"""Check the API key and measure what the model remembers.
 
-Chạy từ gốc BTC_PIPELINE (cần `pip install openai`):
-    python llm_branch/llm/check_llm.py                  # model chính (LLM_MODEL)
+    python llm_branch/llm/check_llm.py                  # main model (LLM_MODEL)
+    python llm_branch/llm/check_llm.py --model gpt-5.6-luna
 
-1. Gửi một câu ngắn để kiểm tra khoá và tên model.
-2. Hỏi model giá đóng cửa BTC/USDT ở vài ngày, rồi so với giá thật trong historical_data/BTCUSDT_5m_all.csv.
-   Ngày trước mốc kiến thức: model đoán gần đúng là bình thường.
-   Ngày sau EVAL_START: nếu model vẫn đoán sai số nhỏ (< 3%) ở nhiều ngày thì có thể đã rò rỉ, khi đó phải lùi EVAL_START.
-Kết quả: historical_data/llm/leak_probe_<model>.csv
+1. A short question checks the key and the model name.
+2. The model is asked for the BTC/USDT close on several days; the answers are compared with historical_data/BTCUSDT_5m_all.csv.
+   Close answers before the knowledge cutoff are normal. Close answers (< 3% error) on several days after EVAL_START mean a leak:
+   EVAL_START must then be moved later.
+Output: historical_data/llm/leak_probe_<model>.csv
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ NUM_ONLY = re.compile(r"^\$?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:USD)?\.?$", re.I)
 
 
 def parse_price(txt: str) -> float:
-    """Chỉ nhận câu trả lời là một con số; câu từ chối hoặc có chữ -> NaN (model không đưa ra giá)."""
+    """Accept only a plain number; a refusal or an answer with words -> NaN (no price given)."""
     m = NUM_ONLY.match(txt.strip())
     return float(m.group(1).replace(",", "")) if m else float("nan")
 
@@ -73,7 +73,7 @@ def main():
     print(T.drop(columns="raw").round(1).to_string(index=False))
     after = T[T.split != "leak"]
     if len(after) and (after.abs_err_pct < 3).mean() >= 0.5:
-        print("\nCẢNH BÁO: model đoán rất sát giá ở các ngày sau EVAL_START -> có thể rò rỉ, cân nhắc lùi EVAL_START.")
+        print("\nWARNING: very close answers after EVAL_START -> possible leak, consider moving EVAL_START later.")
     print(f"-> {out}")
 
 

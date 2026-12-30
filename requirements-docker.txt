@@ -8,7 +8,6 @@ websockets==15.0.1
 numpy==2.2.6
 pandas==2.3.3
 scikit-learn==1.7.2
-joblib==1.5.2
 xgboost-cpu==3.2.0    # CPU build (~6MB, does not pull in nvidia-nccl ~350MB); same version as the training environment
 numba==0.68.0
 onnxruntime==1.20.1   # Direction LSTM of the bundle (ONNX), no torch needed

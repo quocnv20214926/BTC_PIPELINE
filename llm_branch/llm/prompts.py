@@ -1,15 +1,13 @@
-"""Prompt và cách đọc câu trả lời cho từng nhánh thử nghiệm.
-
-Nhánh (arm):
-  E0  chỉ thống kê giá, không tin
-  E1  bản tin chính thức (Fed + FRED)                  <- nhánh chính
-  E2  E1 + 40 tin CoinDesk mới nhất
-  (E3 = E1 + tin Telegram: nguồn đã gỡ ngày 2026-11-29, chỉ còn kết quả cũ trong historical_data/llm/runs)
-  E4  E1 + thống kê giá
-  E5  E1, xáo thứ tự tin, gọi 3 lần (độ ổn định)
-  E6  E1, ngày tháng thay bằng ngày tương đối (kiểm tra model có dựa vào ngày để "nhớ")
-  E7  = E1 chạy trên giai đoạn 'leak' (trước mốc huấn luyện) -> chạy run_llm.py --arm E1 --split leak
-B0 (không dùng LLM) nằm trong evaluate.py.
+"""Prompts and answer parsing of the experiment arms:
+  E0  price statistics only, no news
+  E1  official digest (Fed + FRED)                     <- main arm
+  E2  E1 + the 40 latest CoinDesk items
+  E3  E1 + Telegram items: source removed from the project, only the saved answers remain
+  E4  E1 + price statistics
+  E5  E1 with shuffled items, 3 calls (stability)
+  E6  E1 with relative dates (does the model use the date to "remember"?)
+  E7  E1 on the 'leak' period (before the knowledge cutoff): run_llm.py --arm E1 --split leak
+B0 (no LLM) is in evaluate.py.
 """
 
 from __future__ import annotations
@@ -62,9 +60,9 @@ SECTION_TITLES = {"Fed": "Federal Reserve documents (past 7 days)",
 
 @dataclass
 class Context:
-    """Nguồn dữ liệu (nạp lười). Test có thể truyền dữ liệu giả."""
+    """Data sources, loaded when needed; tests pass fake ones."""
     closes: pd.Series | None = None
-    official: object = None                  # hàm D -> [(tên mục, [tin])] | None
+    official: object = None                  # function D -> [(section, [items])] | None
     coindesk: pd.DataFrame | None = None
     _cache: dict = field(default_factory=dict)
 
@@ -78,7 +76,7 @@ class Context:
 
     def get_extra(self, kind):
         if kind != "coindesk":
-            raise KeyError(f"nguồn tin không hỗ trợ: {kind}")
+            raise KeyError(f"unsupported news source: {kind}")
         if self.coindesk is None:
             self.coindesk = data.coindesk_items()
         return self.coindesk
@@ -127,7 +125,7 @@ def prompt_sha(system: str, user: str) -> str:
 
 
 def parse_response(txt: str) -> dict:
-    """{'regime', 'confidence', 'drivers', 'parse_ok'}; câu trả lời hỏng -> regime=None, parse_ok=False."""
+    """{'regime', 'confidence', 'drivers', 'parse_ok'}; a malformed answer gives regime=None, parse_ok=False."""
     m = re.search(r"\{.*\}", txt or "", flags=re.S)
     try:
         o = json.loads(m.group(0)) if m else None

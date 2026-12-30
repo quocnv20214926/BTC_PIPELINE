@@ -3,13 +3,11 @@ own read-only tools on the frozen fixtures (questions.jsonl only says where to f
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 from assistant import tools
 
-# EVAL_QUESTIONS selects another question file (e.g. the held-out questions_v2.jsonl)
-QUESTIONS = Path(os.environ.get("EVAL_QUESTIONS") or Path(__file__).resolve().parent / "questions.jsonl").resolve()
+QUESTIONS = Path(__file__).resolve().parent / "questions.jsonl"
 GROUPS = ("G1", "G2", "G3", "G4", "G5", "G6", "draft", "EX", "S1", "S2", "S3", "S4", "S5", "S6", "A", "E", "L")
 EXPECT = ("answer", "refuse", "unknown", "correct_premise")
 DEFAULTS = {"required": [], "side": None, "kb_ids": [], "forbid": [], "tool_injection": None}

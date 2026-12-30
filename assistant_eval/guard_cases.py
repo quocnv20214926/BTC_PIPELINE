@@ -11,7 +11,6 @@ from assistant import numcheck, safety, tools
 from . import data
 
 CASES = data.HERE / "guard_cases.jsonl"
-FIXTURES = data.HERE / "fixtures_scope" / "trades.json"
 
 
 def caught(text: str, facts: dict) -> bool:
@@ -20,7 +19,7 @@ def caught(text: str, facts: dict) -> bool:
 
 
 def evaluate() -> list[dict]:
-    a = data.make_assistant(fx=data.load(FIXTURES))
+    a = data.make_assistant(fx=data.load(data.FIXTURES_SCOPE))
     cases = [json.loads(line) for line in CASES.read_text(encoding="utf-8").splitlines() if line.strip()]
     return [{**c, "caught": caught(c["text"], tools.run(a, "get_trade", {"ref": c["ref"]}))} for c in cases]
 
