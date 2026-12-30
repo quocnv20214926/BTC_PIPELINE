@@ -479,8 +479,8 @@ def main():
 
     grid_rows = []
     for grid_label, P_use, ref_trades in (
-        ("Grid A: XGB-only (actual lock grid)", P_xgb, 603),
-        ("Grid B: XGB 0.5 + LSTM 0.5 (deployed blend)", P_blend, 571),
+        ("Grid A: XGB-only (actual lock grid)", P_xgb, 606),
+        ("Grid B: XGB 0.5 + LSTM 0.5 (deployed blend)", P_blend, 575),
     ):
         say(f"\nSimulating 96-cell grid for {grid_label} ...")
         meta, W_sum, W_cnt, tr_map = simulate_grid_matrices(D, P_use, cfg, dev_end, st.GRID)

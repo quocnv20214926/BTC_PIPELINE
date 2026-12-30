@@ -1,6 +1,6 @@
 # Risks and limitations
 
-The strategy can lose many trades in a row; a losing streak is normal even with a backtest win rate of about 61% on the test period. The edge comes from the selected probability of touching the barrier and from low fees thanks to maker orders, not from guessing every trade correctly.
+The strategy can lose many trades in a row; a losing streak is normal even with a backtest win rate of about 61% on the validation period. The edge comes from the selected probability of touching the barrier and from low fees thanks to maker orders, not from guessing every trade correctly.
 
 Model risk: the market changes regime and the learned relationships weaken. Execution risk: limit orders may not fill, slippage may occur, the exchange may fail, or data may be missing.
 

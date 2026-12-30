@@ -234,7 +234,7 @@ def main():
         return pd.concat([rd, rt], ignore_index=True).sort_values("t_ns").reset_index(drop=True)
 
     import backtest_recent as br
-    b = st.load_bundle(str(V2 / "models_final.joblib"))
+    b = st.load_bundle(str(V2 / "models_final.zip"))
     pos_df = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos_df.open_time_ms[pos_df.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)
@@ -267,8 +267,8 @@ def main():
     same = bool((R0.base_keep == st.select_trades(R0.S, cfg.max_positions, cfg.min_gap_bars)).all())
     dv = pstats(R0.t[R0.base_keep], R0.ex[R0.base_keep], R0.R[R0.base_keep], 0, dev_end)
     ts = pstats(R0.t[R0.base_keep], R0.ex[R0.base_keep], R0.R[R0.base_keep], dev_end, start_recent.value)
-    say(f"Check: no pause = select_trades: {same}; base dev {dv['trades']} trades {dv['total R']:.2f}R (571 / 119.69R); "
-        f"test {ts['trades']} trades {ts['total R']:.2f}R (376 / 80.45R)")
+    say(f"Check: no pause = select_trades: {same}; base dev {dv['trades']} trades {dv['total R']:.2f}R (575 / 115.23R); "
+        f"test {ts['trades']} trades {ts['total R']:.2f}R (380 / 78.61R)")
     if a.check_only:
         return
     dev_start = int(min(r.t.min() for r in runs.values()))

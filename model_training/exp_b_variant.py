@@ -5,7 +5,7 @@
 
 Design (approved 2026-11-29): TP = SL = b (labels and trades use the same b). The variant retrains the whole walk-forward (touch XGB, direction XGB + LSTM,
 5 seeds) with vol_span = 48 -> both b AND the σ-normalised features change (i.e. "σ keeps up when volatility rises").
-Trading parameters stay as in V0's locked version (touch_top 0.2, dir_top 0.1, pullback limit, 5 trades, 1h apart, 9h hold); thresholds are rolling
+Trading parameters stay as in V0's locked version (touch_top 0.2, dir_top 0.1, pullback limit, 5 trades, 1h apart, 8h hold); thresholds are rolling
 percentiles so they adapt automatically. Each variant caches in its own directory (V0's cache is untouched).
 Phases: --phase dev (train + compare on dev 2022-2024, 2025+ untouched) then --phase test (train 2025Q1 -> 2026Q3,
 evaluate through 2026-09-30; both variants are cut there to share the same window and avoid the missing positioning data of 2026Q4).
@@ -128,9 +128,9 @@ def main():
     P0t = ev.load_P(D0, cfg0, "test", say) if a.phase == "test" or a.check_only else None
     T0 = run_trades(D0, cfg0, P0d, P0t, dev_end, end_ns, "")
     d0 = summarize_period(T0, 0, dev_end)
-    say(f"V0 (from cache) dev: {d0['trades']} trades, {d0['total R']:.2f}R (expected 571 trades, 119.69R)")
+    say(f"V0 (from cache) dev: {d0['trades']} trades, {d0['total R']:.2f}R (expected 575 trades, 115.23R)")
     if a.check_only:
-        ok = (d0["trades"], round(d0["total R"], 2)) == (571, 119.69)
+        ok = (d0["trades"], round(d0["total R"], 2)) == (575, 115.23)
         say("V0 dev reproduction check:", "PASS" if ok else "MISMATCH")
         for ph in ("dev", "test"):
             n = len(list((ROOT / V3_DIR / "folds").glob(f"*{ph}_*.npz"))) if (ROOT / V3_DIR / "folds").exists() else 0

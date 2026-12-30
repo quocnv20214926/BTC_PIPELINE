@@ -229,7 +229,7 @@ def build(db, source: str = STRATEGY_SOURCE, since_ms: int | None = None, backte
         'since': iso(since), 'last_signal_hour': iso(last - H1) if last else None,
         'running': bool(last and now_ms() - last < 2 * H1 + 15 * 60_000),
         'rules': {'risk_pct': risk * 100, 'tp_mult': p.get('tp_mult', 1.0), 'sl_mult': p.get('sl_mult', 1.0),
-                  'max_positions': p.get('max_positions', 5), 'max_hold_hours': int(p.get('max_hold_h', 9)),
+                  'max_positions': p.get('max_positions', 5), 'max_hold_hours': int(p.get('max_hold_h', 8)),
                   'fee_pct': 100 * (float(p.get('fee_maker', 0.0002)) + float(p.get('fee_taker', 0.0005)))},
         'summary': summary(closed, open_, c),
         'equity': c['points'], 'monthly': monthly(closed),

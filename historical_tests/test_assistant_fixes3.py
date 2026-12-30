@@ -60,8 +60,9 @@ class KnowledgeBaseContent(unittest.TestCase):
         self.assertIn("Model risk", self.docs["risks#2"])
 
     def test_claims_match_the_evidence(self):
-        self.assertIn("0.180", self.all)
-        self.assertIn("after seeing test results", self.all)
+        self.assertIn("0.170", self.all)
+        self.assertIn("was selected on the validation set", self.all)
+        self.assertIn("66 trades", self.all)
         self.assertNotIn("looked at once", self.all)
         self.assertNotIn("close to 50%", self.all)
 

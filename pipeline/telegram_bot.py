@@ -142,7 +142,7 @@ def format_open(tr: dict, ev: dict, offset_hours: float, open_count: int | None 
         f'Entry: <b>{fmt_price(e)}</b>',
         f'TP: {fmt_price(tr["tp"])} ({(float(tr["tp"]) / e - 1) * 100:+.2f}%)',
         f'SL: {fmt_price(tr["sl"])} ({(float(tr["sl"]) / e - 1) * 100:+.2f}%)',
-        f'Entry via {"limit (maker)" if stt.get("maker") else "market (taker)"} · max hold {p.get("max_hold_h", 9)}h',
+        f'Entry via {"limit (maker)" if stt.get("maker") else "market (taker)"} · max hold {p.get("max_hold_h", 8)}h',
         f'<i>p_touch {s.get("p_touch", float("nan")):.2f} · p_up {s.get("p_up", float("nan")):.2f} · '
         f'b {b * 100:.2f}% · fee ≈ {fee:.2f}R</i>',
     ]

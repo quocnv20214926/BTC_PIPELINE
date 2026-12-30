@@ -279,7 +279,7 @@ def main():
 
     # signals of the new period from the bundle (ensemble)
     import backtest_recent as br
-    b = st.load_bundle(str(V2 / "models_final.joblib"))
+    b = st.load_bundle(str(V2 / "models_final.zip"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos.open_time_ms[pos.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)
@@ -297,13 +297,13 @@ def main():
     book = Book(S, c5_t, c5_c, feat, cfg)
     end_ns = int(book.t[-1]) + 1
 
-    # check: rule base = select_trades; reproduce test 2025 -> 2026-10-08 (376 trades, 80.45R)
+    # check: rule base = select_trades; reproduce test 2025 -> 2026-10-08 (380 trades, 78.61R)
     k_base, _ = book.select(lambda k, c: True)
     same = bool((k_base == st.select_trades(book.S, cfg.max_positions, cfg.min_gap_bars)).all())
     Tb = trades_of(book, k_base)
     m = (Tb.t_ns >= dev_end) & (Tb.t_ns < start_recent.value)
     say(f"Check: rule base = select_trades: {same}; test 2025 -> 2026-10-08: {int(m.sum())} trades, "
-        f"{Tb.R[m].sum():.2f}R (backtest_trades.csv: 376 trades, 80.45R)")
+        f"{Tb.R[m].sum():.2f}R (backtest_trades.csv: 380 trades, 78.61R)")
     if a.check_only:
         return
 

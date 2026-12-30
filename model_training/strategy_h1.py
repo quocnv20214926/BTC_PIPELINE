@@ -12,7 +12,7 @@ Every hour (1h candle t has just closed):
        direction: among the candles of the previous 90 days that also pass the touch gate, LONG if (p_up - 0.5) >= percentile (1 - dir_top/2)
                   of (p_up - 0.5), SHORT likewise with (0.5 - p_up) -> about dir_top/2 per side (both sides balanced).
   4. TRADE (executed on 5m candles): pullback limit 0.05b from the open, wait 10 minutes, market order if not filled; TP = SL = 1b
-     (matches the label), hold at most 9h; at most 5 trades, entries >= 1 hour apart. Maker fee 0.02% (limit) / taker 0.05%.
+     (matches the label), hold at most 8h; at most 5 trades, entries >= 1 hour apart. Maker fee 0.02% (limit) / taker 0.05%.
 
 Training / validation: walk-forward by QUARTER from 2022Q1, 5-seed ensemble. Quarter Q: train = labels ending before
 (Q - 2 quarters); the 2 quarters before Q = validation (first half for early stopping, second half for the touch temperature scaling); predictions for
@@ -114,7 +114,7 @@ class StrategyConfig:
     # trades (executed on 5m candles)
     tp_mult: float = 1.0
     sl_mult: float = 1.0
-    max_hold_hours: int = 9
+    max_hold_hours: int = 8
     max_positions: int = 5
     min_gap_bars: int = 1
     entry_mode: str = "limit_pullback"                   # "next_open" | "limit_pullback"

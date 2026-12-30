@@ -83,7 +83,8 @@ def main():
                              **row(T[(ph, rule, gate)], cfg)})
     A = pd.DataFrame(arms)
     A.to_csv(OUT / "arms.csv", index=False)
-    assert len(T[("dev", "full")]) == 571 and len(T[("test", "full")]) == 376, "the locked strategy was not reproduced"
+    assert len(T[("dev", "full")]) == len(pd.read_csv(ex.V2 / "dev" / "trades.csv")) and \
+        len(T[("test", "full")]) == len(pd.read_csv(ex.V2 / "backtest_trades.csv")), "the locked strategy was not reproduced"
     dev = A[(A.phase == "dev") & (A.rule == PRIMARY_RULE) & (A.arm == "rule gate + momentum")]
     gate1 = dev.loc[dev.R_per_trade.idxmax(), "gate"]
     say(f"\nPrimary rule {PRIMARY_RULE}; primary gate chosen on dev by R/trade: {gate1}")
@@ -106,7 +107,7 @@ def main():
     say(B.drop(columns="primary").round(3).to_string(index=False))
 
     # ------------------------------------------------------------------ B. costs and fills (locked strategy)
-    b = st.load_bundle(str(ex.V2 / "models_final.joblib"))
+    b = st.load_bundle(str(ex.V2 / "models_final.zip"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos.open_time_ms[pos.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)
@@ -140,7 +141,7 @@ def main():
     C = pd.DataFrame(cost)
     C.to_csv(OUT / "costs.csv", index=False)
     base = C[C.scenario.str.startswith("locked")].set_index("period").trades
-    assert base["test"] == 376 and base["after test"] == 42, "test / after-test trades were not reproduced"
+    assert base["test"] == len(T[("test", "full")]), "the test trades were not reproduced"
     say("\n== B. Costs and fills")
     say(C.round(3).to_string(index=False))
     # ------------------------------------------------------------------ C. the period after the test against the whole test

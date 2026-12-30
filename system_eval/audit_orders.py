@@ -24,7 +24,7 @@ from system_eval import measures as m
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'artifacts' / 'latency_audit' / 'market'
 M1, M5, H = 60_000, 300_000, 3_600_000
-P = sx.ExecParams()                       # the locked values: tp = sl = 1b, pullback 0.05b within 10 min, 9 h
+P = sx.ExecParams()                       # the locked values: tp = sl = 1b, pullback 0.05b within 10 min, 8 h
 
 
 def load_ticks(folder: Path):

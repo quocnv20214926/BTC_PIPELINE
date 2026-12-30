@@ -2,11 +2,11 @@
 
 Three arms, run through the SAME functions of model_training/strategy_h1.py (walk-forward, training, calibration, rolling thresholds,
 parameter selection grid, config locking, trade simulation). The code here only swaps the input data and adds a few hook points (see arm_patches):
-  A_time_h1        Production: 1 sample per hour, 3-class label for touching ±b within 8 H1 candles, hold trades <= 9h. The reference.
+  A_time_h1        Production: 1 sample per hour, 3-class label for touching ±b within 8 H1 candles, hold trades <= 8h. The reference.
   B_cusum_event_h1 H1 candles and features as in A, but only the hours with a CUSUM event (same filter as C) are kept for training, computing
                    thresholds and trading. The label at each sample is unchanged (8h). -> isolates the effect of FILTERING SAMPLES with CUSUM.
   C_cusum_bar      CUSUM bars (~24 bars/day like H1). Features (same code) computed on CUSUM bars, 3-class label for touching ±b within the next K
-                   bars (K ~ 8h), hold trades until bar K+1 closes (like 8 -> 9 candles in A).
+                   bars (K ~ 8h), hold trades until bar K closes (as 8 candles in A).
 A -> B changes the sampling; B -> C changes the bar unit (features + label + holding counted in bars). Comparing C with A is the main question,
 B shows where the difference comes from.
 
@@ -57,9 +57,9 @@ PROD_LOCKED = "artifacts/1h_strategy_v2/config_locked.json"
 PROD_FOLDS = "artifacts/1h_strategy_v2/folds"
 LEVELS = (150, 300)                      # minimum trades / year when selecting on dev: 150 = production, 300 = the general rule
 ARM_DESC = {
-    "A_time_h1": "H1, every hour, label of 8 H1 candles, hold <= 9h (production)",
-    "B_cusum_event_h1": "H1, only hours with a CUSUM event, label of 8 H1 candles, hold <= 9h",
-    "C_cusum_bar": "CUSUM bars, label of K bars, hold until the end of bar K+1",
+    "A_time_h1": "H1, every hour, label of 8 H1 candles, hold <= 8h (production)",
+    "B_cusum_event_h1": "H1, only hours with a CUSUM event, label of 8 H1 candles, hold <= 8h",
+    "C_cusum_bar": "CUSUM bars, label of K bars, hold until the end of bar K",
 }
 # Column names written by model_training/strategy_h1.py (by_period) -> English names used in this module
 _PROD_COLS = {"trades": "trades", "R/trade": "R/trade", "total R": "total R", "LONG share": "LONG share"}
@@ -78,7 +78,7 @@ class Arm:
     cfg: st.StrategyConfig       # not yet locked (trading parameters are chosen on dev in run_arm)
     mask: np.ndarray | None      # B: rows (samples) in use; None = all rows
     rows_per_day: float          # sample density: minimum size of the rolling threshold window = thr_min_frac * days * density
-    hold: str                    # time (hold <= max_hold_hours) | bars (hold until the end of bar K+1)
+    hold: str                    # time (hold <= max_hold_hours) | bars (hold until the end of bar K)
     K: int
     seq_gap_hours: float = 1.0   # LSTM: a sequence of seq_len rows must fit within (seq_len - 1) * this value (hours)
     info: dict = field(default_factory=dict)
@@ -173,7 +173,7 @@ def build_arms(mode: str = "full", spec: cs.CusumSpec | None = None, arms=ARMS, 
                                       info={"cusum": cb.calib, "share_rows": float(mask.mean())})
         log(f"B: kept {mask.sum():,} / {len(mask):,} hours ({mask.mean():.1%}), {rpd:.1f} samples / day")
     if "C_cusum_bar" in arms:
-        cfg = replace(base_config("C_cusum_bar", mode), horizon_hours=cb.K, max_hold_hours=cb.K + 1)
+        cfg = replace(base_config("C_cusum_bar", mode), horizon_hours=cb.K, max_hold_hours=cb.K)
         DC = build_cusum_data(D_time, cfg, cb, log)
         rpd = _rows_per_day(DC.ds.timestamp_ns, spec)
         out["C_cusum_bar"] = Arm("C_cusum_bar", mode, DC, cfg, None, rpd, "bars", cb.K, seq_gap_hours=4.0,
@@ -272,9 +272,9 @@ def hold_bars_time(D, S, start, cfg) -> np.ndarray:
 
 
 def hold_bars_cusum(D, S, start, cfg, K: int) -> np.ndarray:
-    """Hold until bar K+1 after the signal bar closes (known as soon as that bar closes, no look-ahead)."""
+    """Hold until bar K after the signal bar closes (known as soon as that bar closes, no look-ahead)."""
     t = D.ds.decision_idx[S["sample"].to_numpy(np.int64)]
-    j = t + K + 1
+    j = t + K
     last = D.bar_last5
     n5 = len(D.d5)
     end5 = np.where(j < len(last), last[np.minimum(j, len(last) - 1)], n5 - 1)

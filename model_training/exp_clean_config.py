@@ -107,12 +107,12 @@ def main():
         return ex.run(D, rows, feat, {}, cfg, dev_end if ph == "dev" else None)
 
     # ------------------------------------------------------------ 12 blends, checked against the saved table
-    saved = pd.read_csv(ex.V2 / "exp_direction_blend" / "blend_results.csv").set_index("bản")
+    saved = pd.read_csv(ex.V2 / "exp_direction_blend" / "blend_results.csv").set_index("name")
     T = {}
     for name in variants():
         for ph in ("dev", "test"):
             T[(name, ph)] = X = trades(name, ph)
-            n, r = int(saved.loc[name, f"{ph} lệnh"]), float(saved.loc[name, f"{ph} R ens"])
+            n, r = int(saved.loc[name, f"{ph}_trades"]), float(saved.loc[name, f"{ph}_R"])
             if len(X) != n or abs(X.R.mean() - r) > 1e-3:
                 raise SystemExit(f"{name} {ph}: {len(X)} trades {X.R.mean():.4f}, saved {n} {r:.4f}")
     say("All 12 blends reproduce exp_direction_blend/blend_results.csv (trades and R per trade).")
@@ -143,7 +143,8 @@ def main():
     PB.to_csv(OUT / "pbo.csv", index=False)
     say("\n== PBO (CSCV, 12 blocks)")
     say(PB.round(3).to_string(index=False))
-    assert abs(PB.PBO.iloc[0] - 0.530) < 0.002, "the original PBO was not reproduced"
+    saved_pbo = pd.read_csv(ex.V2 / "exp_overfit" / "pbo.csv").PBO.iloc[0]
+    assert abs(PB.PBO.iloc[0] - saved_pbo) < 0.002, "the PBO of exp_overfit was not reproduced"
 
     # ------------------------------------------------------------ DSR of both blends, in the extended universe
     M, info = U["with 12 blends"]

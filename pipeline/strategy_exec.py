@@ -31,7 +31,7 @@ class ExecParams:
     sl_mult: float = 1.0
     max_positions: int = 5
     min_gap_h: int = 1
-    max_hold_h: int = 9
+    max_hold_h: int = 8
     entry_mode: str = "limit_pullback"
     pullback_mult: float = 0.05
     pullback_min: int = 10

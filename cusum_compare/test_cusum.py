@@ -174,8 +174,8 @@ class TestExecution(unittest.TestCase):
         S = pd.DataFrame({"sample": [0, 5, len(last5) - 3]})
         start = np.array([last5[0] + 1, last5[5] + 1, last5[-3] + 1])
         mb = ex.hold_bars_cusum(D, S, start, None, K=8)
-        self.assertEqual(start[0] + mb[0] - 1, last5[9])                   # through the end of bar t + K + 1
-        self.assertEqual(start[1] + mb[1] - 1, last5[14])
+        self.assertEqual(start[0] + mb[0] - 1, last5[8])                   # through the end of bar t + K
+        self.assertEqual(start[1] + mb[1] - 1, last5[13])
         self.assertEqual(start[2] + mb[2] - 1, len(self.D.d5) - 1)          # end of data -> through the last candle
 
 

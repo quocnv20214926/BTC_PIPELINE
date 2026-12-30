@@ -1,7 +1,7 @@
 """Partial profit-taking on the V0 signal (touch_direction_h1_v2): 50% at +1b, 50% at +2b, initial SL -1b for both halves.
 When the first half takes profit at +1b, the SL of the remaining half is moved to `off`·b relative to the entry price (0 = breakeven, 0.1, 0.25 = slightly positive).
 
-Design (approved 2026-11-29). Signals, entry method, b, max 9h hold: unchanged from V0 (fold cache, no retraining).
+Design (approved 2026-11-29). Signals, entry method, b, max 8h hold: unchanged from V0 (fold cache, no retraining).
 Cells tested: base (full TP at 1b) | split 1b/2b with SL after TP1 = 0 | +0.1b | +0.25b | keep -1b (control, SL not moved).
 R in units of the initial SL: R = 0.5·R_half1 + 0.5·R_half2 - fee/SL (entry fee once, exit fee split per half -> same total as before).
 5m candle convention (conservative): SL first; a candle that touches both +1b and the new SL level -> treated as stopped in that candle; the stop is checked before TP2;
@@ -257,7 +257,7 @@ def main():
         return pd.concat([rd, rt], ignore_index=True).sort_values("t_ns").reset_index(drop=True)
 
     import backtest_recent as br
-    b = st.load_bundle(str(V2 / "models_final.joblib"))
+    b = st.load_bundle(str(V2 / "models_final.zip"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos.open_time_ms[pos.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)
@@ -282,8 +282,8 @@ def main():
     Tb = run_cell(D, cfg, ens_rows, None)
     m = (Tb.t_ns >= dev_end) & (Tb.t_ns < start_recent.value)
     dv = Tb[Tb.t_ns < dev_end]
-    say(f"Check: tp2 = tp1 matches the base trade by trade: {same}; base dev {len(dv)} trades {dv.R.sum():.2f}R (571 / 119.69R); "
-        f"test {int(m.sum())} trades {Tb.R[m].sum():.2f}R (376 / 80.45R)")
+    say(f"Check: tp2 = tp1 matches the base trade by trade: {same}; base dev {len(dv)} trades {dv.R.sum():.2f}R (575 / 115.23R); "
+        f"test {int(m.sum())} trades {Tb.R[m].sum():.2f}R (380 / 78.61R)")
     if a.check_only:
         return
     dev_start = int(min(r.t_ns.min() for r in seed_rows.values()))

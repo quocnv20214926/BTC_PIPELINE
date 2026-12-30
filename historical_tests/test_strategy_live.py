@@ -383,7 +383,7 @@ class LivePipelineTests(unittest.TestCase):
         with mock.patch.object(sl, 'rest_get', side_effect=fake_rest), \
                 mock.patch.object(sl, 'now_ms', side_effect=lambda: clock['now']), \
                 mock.patch.object(sl.FundingCache, 'get',
-                                  side_effect=lambda db=None: fund[fund['funding_time_ms'] < clock['now']]):
+                                  side_effect=lambda db=None, min_time_ms=None: fund[fund['funding_time_ms'] < clock['now']]):
             with connect() as db:
                 strat = sl.Strategy(db, sl.Settings())
                 first = self.END - self.HOURS * H

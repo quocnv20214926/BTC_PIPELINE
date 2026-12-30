@@ -137,7 +137,7 @@ def main():
     # step 2: variants
     G = sb.evaluate(D, feat, cfg, sd, NAMES, ex.DEV_YEARS, dev_end, ident)
     b0 = G.iloc[0]
-    say(f"\nbase dev: {int(b0.trades)} trades, {b0.total_R:.2f} R (expected 571 / 119.69)")
+    say(f"\nbase dev: {int(b0.trades)} trades, {b0.total_R:.2f} R (expected 575 / 115.23)")
     G["valid"] = [ex.score(r, ex.DEV_YEARS, cfg.select_weight_worst, cfg.min_trades_per_year)[1] for _, r in G.iterrows()]
     G["good"] = (G.variant != "base") & G.valid & (G.seed_mean > b0.seed_mean) & (G.seed_min >= b0.seed_min) & (G["R/DD"] >= b0["R/DD"])
     G.to_csv(OUT / "dev_grid.csv", index=False)

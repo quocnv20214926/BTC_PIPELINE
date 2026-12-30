@@ -18,7 +18,7 @@ def trade(side=1, status='OPEN', r=None):
             'exit_price': e * (1 + side * b) if status == 'TP' else None,
             'exit_close_ms': T0 + 5 * H1, 'r_gross': r, 'r_net': None if r is None else r - 0.111,
             'equity_after': 1.0123, 'state': {'slippage_r': -0.02, 'maker': True},
-            'params': {'fee_maker': 0.0002, 'fee_taker': 0.0005, 'sl_mult': 1.0, 'max_hold_h': 9}}
+            'params': {'fee_maker': 0.0002, 'fee_taker': 0.0005, 'sl_mult': 1.0, 'max_hold_h': 8}}
 
 
 EV = {'source': 'strategy_h1_v2', 'hour_open_ms': T0,
@@ -33,7 +33,7 @@ class FormatTests(unittest.TestCase):
         self.assertIn('60,000.0', text)
         self.assertIn('+1.20%', text)                 # TP = 1b
         self.assertIn('-1.20%', text)                 # SL = 1b
-        self.assertIn('max hold 9h', text)
+        self.assertIn('max hold 8h', text)
         self.assertIn('limit (maker)', text)
         self.assertIn('p_touch 0.71', text)
         self.assertIn('3 open orders', text)

@@ -2,7 +2,7 @@
 
 Idea A - fill shorts at market in high volatility: trades (short, or both sides as a control) whose sigma_ratio is in the top
   X% of the previous 90 days -> enter at market on the next candle's open (taker fee) instead of a limit pullback. X in {20, 33, 50, 100}%.
-Idea B - hold longer when the trend is strong: trades with side * trend_5d_z >= threshold -> hold at most 18h / 24h (instead of 9h),
+Idea B - hold longer when the trend is strong: trades with side * trend_5d_z >= threshold -> hold at most 18h / 24h (instead of 8h),
   TP 1b / 1.5b / 2b, SL stays 1b. Threshold in {1.0, 1.5}.
 A+B: combine the selected variant of A and of B.
 
@@ -263,7 +263,7 @@ def main():
     final = ["base"] + [v for v in (picks["A"], picks["B"], picks.get("A+B")) if v]
     sys.path.insert(0, str(ROOT / "model_training"))
     import backtest_recent as br
-    b = st.load_bundle(str(V2 / "models_final.joblib"))
+    b = st.load_bundle(str(V2 / "models_final.zip"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos.open_time_ms[pos.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)

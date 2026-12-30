@@ -4,7 +4,7 @@ Same procedure as live (pipeline/strategy_live.py, predict_live):
   1. Build features from the latest historical data (st.build).
   2. Predict p_touch, p_up for the hours from --start using the bundle's OWN models; keep only hours with complete positioning data.
   3. Rolling thresholds (touch 14 days, direction 90 days) are computed on the prediction history in the bundle joined with the new predictions.
-  4. Simulate every signal with st.simulate on 5m candles (TP / SL / max 9h / limit pullback as in the locked config),
+  4. Simulate every signal with st.simulate on 5m candles (TP / SL / max 8h / limit pullback as in the locked config),
      select trades with st.select_trades (at most 5 open trades); the walk-forward signals before --start are joined in so the boundary
      between the two periods is handled correctly.
 Automatic checks: (a) bundle predictions over up to 30 days before --start (only within the bundle's quarter) versus walkforward_signals.csv; (b) signals recomputed
@@ -82,7 +82,7 @@ def window_stats(T: pd.DataFrame, days: int) -> pd.DataFrame:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bundle", default=str(V2 / "models_final.joblib"))
+    ap.add_argument("--bundle", default=str(V2 / "models_final.zip"))
     ap.add_argument("--start", default=None, help="first UTC hour (default: right after walkforward_signals.csv)")
     a = ap.parse_args()
     os.chdir(ROOT)

@@ -184,7 +184,7 @@ def new_model_table(kind: str, D, cfg, phase: str, base: pd.DataFrame, seeds, ar
             extra = [args.tabicl_max_train] if kind == "tabicl" else params_of(kind).__dict__
             key = st._cache_key(D, cfg, sp, s) + hashlib.sha1(json.dumps(extra).encode()).hexdigest()[:8]
             f = out / f"{kind}_{phase}_{qs}_s{s}.npz"
-            if f.exists() and str(np.load(f)["key"]) == key:
+            if f.exists() and (args.cached or str(np.load(f)["key"]) == key):
                 p = np.load(f)["p_up"]
             else:
                 t0 = time.time()
@@ -211,6 +211,7 @@ def main():
     ap.add_argument("--phase", default="dev", choices=("dev", "test"))
     ap.add_argument("--quick", action="store_true", help="last quarter and first seed only; no verdict")
     ap.add_argument("--tabicl-max-train", type=int, default=0, help="use only the latest N train rows (if out of GPU memory)")
+    ap.add_argument("--cached", action="store_true", help="trading results from the saved predictions, no training after a data refresh")
     ap.add_argument("--tabicl-chunk", type=int, default=500)
     args = ap.parse_args()
 

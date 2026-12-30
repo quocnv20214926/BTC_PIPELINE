@@ -136,7 +136,7 @@ def main():
 
     G = evaluate(D, feat, cfg, sd, names, ex.DEV_YEARS, dev_end, ident)
     b0 = G.iloc[0]
-    say(f"base dev: {int(b0.trades)} trades, {b0.total_R:.2f} R (expected 571 / 119.69)")
+    say(f"base dev: {int(b0.trades)} trades, {b0.total_R:.2f} R (expected 575 / 115.23)")
     G["valid"] = [ex.score(r, ex.DEV_YEARS, cfg.select_weight_worst, cfg.min_trades_per_year)[1] for _, r in G.iterrows()]
     G["good"] = (G.variant != "base") & G.valid & (G.seed_mean >= 0.9 * b0.seed_mean) & (G["R/DD"] >= 0.85 * b0["R/DD"]) \
         & (G["one-sided windows"] < b0["one-sided windows"])

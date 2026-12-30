@@ -104,7 +104,7 @@ def main():
 
     # signals of the new period from the bundle (ensemble)
     import backtest_recent as br
-    b = st.load_bundle(str(V2 / "models_final.joblib"))
+    b = st.load_bundle(str(V2 / "models_final.zip"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos.open_time_ms[pos.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)
@@ -124,7 +124,7 @@ def main():
     # reproduction check of the base cell
     Tb = run_cell(D, cfg, ens_rows, 1.0, 1.0)
     m = (Tb.t_ns >= dev_end) & (Tb.t_ns < start_recent.value)
-    say(f"Check of the base cell (1, 1): test 2025 -> 2026-10-08: {int(m.sum())} trades, {Tb.R[m].sum():.2f}R (expected 376 trades, 80.45R)")
+    say(f"Check of the base cell (1, 1): test 2025 -> 2026-10-08: {int(m.sum())} trades, {Tb.R[m].sum():.2f}R (expected 380 trades, 78.61R)")
     if a.check_only:
         return
     dev_start = int(min(r.t_ns.min() for r in seed_rows.values()))

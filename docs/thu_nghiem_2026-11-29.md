@@ -1,5 +1,7 @@
 # Summary of improvement experiments on touch_direction_h1_v2 (2026-11-29)
 
+Note: all figures below were measured on 2026-11-29 with the holding limit of that time, 9 h; it is 8 h since 2026-12-29.
+
 Background: after the most recent 42 trades lost (−6.0R, roughly Oct–Nov 2026, BTC down ~30% in one month), improvement directions were tried on the locked configuration `artifacts/1h_strategy_v2/config_locked.json` (touch_top 0.2, dir_top 0.1, limit_pullback, 5 trades, 1h apart, TP = SL = b, b = clip(σ_EWM168·√8, 1%, 5%), held for at most 9h).
 Reproduced reference figures for the original configuration: dev (2022–2024) 571 trades / 119.69R, drawdown 23.0, R/drawdown 5.2; test (2025 → 2026-10-08) 376 trades / 80.45R, drawdown 9.5, R/drawdown 8.5; the 42 new trades −6.0R.
 

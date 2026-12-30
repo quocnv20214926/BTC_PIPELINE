@@ -11,9 +11,9 @@ simulation calls the exact production functions in `model_training/strategy_h1.p
 
 | Arm | Samples | Features | Label (3 classes: no touch / touch +b first / touch −b first) | Max holding time |
 |---|---|---|---|---|
-| **A_time_h1** (reference; = production only in `full` mode, XGB-only in `fast` mode) | every hour (24 / day) | on H1 candles | ±b within 8 H1 candles | 9h |
-| **B_cusum_event_h1** | only hours with a CUSUM event (~64% of hours, ~16.6 / day) | on H1 candles (as in A) | as in A (8h) | 9h |
-| **C_cusum_bar** | every CUSUM bar (~24 / day) | same code, computed on CUSUM bars | ±b within the next K = 8 CUSUM bars | until the end of bar K+1 |
+| **A_time_h1** (reference; = production only in `full` mode, XGB-only in `fast` mode) | every hour (24 / day) | on H1 candles | ±b within 8 H1 candles | 8h |
+| **B_cusum_event_h1** | only hours with a CUSUM event (~64% of hours, ~16.6 / day) | on H1 candles (as in A) | as in A (8h) | 8h |
+| **C_cusum_bar** | every CUSUM bar (~24 / day) | same code, computed on CUSUM bars | ±b within the next K = 8 CUSUM bars | until the end of bar K |
 
 - **A → B** only changes *which samples are taken* (the López de Prado CUSUM filter).
 - **B → C** changes the *bar unit*: features, labels and holding time are counted in CUSUM bars.

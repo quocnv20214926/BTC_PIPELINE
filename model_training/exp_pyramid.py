@@ -4,7 +4,7 @@ Rule:
   - No open trade -> enter normally.
   - Open trades exist -> only enter another if the total unrealised profit / loss (R, at the close of the last 5m candle before the decision hour) of the
     FILLED trades is > 0. A limit order still waiting has no profit / loss; if there are only pending orders, do not enter another.
-  - Unchanged: at most 5 open trades, >= 1 hour apart, entry / exit method (TP = SL = b, at most 9h, limit pullback).
+  - Unchanged: at most 5 open trades, >= 1 hour apart, entry / exit method (TP = SL = b, at most 8h, limit pullback).
 Reference points: base (select_trades) and "max 1 trade" (for reference, not selectable).
 Signals: walk-forward cache (dev, test) as in exp_exec_variants.py; from 2026-10-08 the live bundle as in backtest_recent.py.
 
@@ -106,11 +106,11 @@ def main():
     # ---------------- check: rule 'base' must match select_trades / the original file
     rows_dev = ev.signal_rows(P_dev, cfg)
     T0 = run(D, rows_dev, cfg, "base", c5, dev_end)
-    say(f"Dev check: base {len(T0)} trades, total R {T0.R.sum():.2f} (dev/trades.csv: 571 trades, 119.69R)")
+    say(f"Dev check: base {len(T0)} trades, total R {T0.R.sum():.2f} (dev/trades.csv: 575 trades, 115.23R)")
     rows_t = ev.signal_rows(P_test, cfg)
     rows_t = rows_t[rows_t.t_ns < start_recent.value]
     Tt = run(D, rows_t, cfg, "base", c5)
-    say(f"Test check: base {len(Tt)} trades, total R {Tt.R.sum():.2f} (backtest_trades.csv: 376 trades, 80.45R)")
+    say(f"Test check: base {len(Tt)} trades, total R {Tt.R.sum():.2f} (backtest_trades.csv: 380 trades, 78.61R)")
     S = st.simulate(D, rows_t, cfg)
     same = bool((select_rule(S, cfg, *c5, "base") == st.select_trades(S, cfg.max_positions, cfg.min_gap_bars)).all())
     say(f"Check rule 'base' = st.select_trades: {same}")
@@ -119,7 +119,7 @@ def main():
 
     # ---------------- signals of the new period from the bundle (as in backtest_recent)
     import backtest_recent as br
-    b = st.load_bundle(str(V2 / "models_final.joblib"))
+    b = st.load_bundle(str(V2 / "models_final.zip"))
     pos = pd.read_csv(cfg.positioning_csv, usecols=["open_time_ms", "m_ok"])
     pos_end = int(pos.open_time_ms[pos.m_ok == 1].max()) * 1_000_000
     t_all = D.ds.timestamp_ns.astype(np.int64)

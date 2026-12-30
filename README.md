@@ -28,27 +28,27 @@ Signals are tracked as **paper trades** by an executor that reproduces the backt
 | Touch model | XGBoost on 92 features (`modelv2.py`: windows 4/8/12/24, ZigZag 0.75%, last 5 legs, 5 pivot levels, rvol, seasonality). Predicts P(price touches +b or −b within 8 h from the next open). Time-decay weights (half-life 540 days) and temperature calibration. Passes when p_touch is in the **top 20%** of the previous 14 days. |
 | Direction model | Blend of 0.5·XGBoost + 0.5·LSTM (24-bar sequence; exported to ONNX and run with onnxruntime in the container, no torch), per seed. 3-class labels on **all** hours: no touch, +b first, −b first (8 h). 37 features: 20 directional (returns, taker flow, funding, pivots) + 17 positioning (open interest, long/short ratios, premium). Score p_up = 0.5 + 0.5·(P(up) − P(down)). Passes when the score is in the top 5% per side (10% total, balanced long/short) among the touch-filtered hours of the previous 90 days. |
 | Entry | Limit order 0.05b better than the open of the decision bar. Waits 10 minutes, then enters at market. |
-| Exit | TP = SL = 1b, each trade with its own levels. A bar that hits both counts as SL. Maximum hold is 9 h. |
+| Exit | TP = SL = 1b, each trade with its own levels. A bar that hits both counts as SL. Maximum hold is 8 h, the horizon of the labels. |
 | Portfolio | At most 5 concurrent trades (pending ones count), at least 1 h apart. Risk is 1% of equity per trade, compounded. Fees: maker 0.02% / taker 0.05%, charged in R. |
 
 ### Validation
 
 - **Walk-forward by quarter from 2022Q1, 5-seed ensemble.** The model for quarter Q trains on labels ending before Q − 2 quarters; those 2 quarters are used for early stopping (first half) and calibration (second half).
 - **Selection:** trading parameters are chosen on dev only (2022–2024). The score is the mean and worst yearly R, averaged over neighbouring grid cells, with ≥ 150 trades per year. The configuration is then **locked**.
-- **Test period 2025 → 2026-10-08** (walk-forward, locked configuration; see the selection caveat below — this is *not* a clean one-shot estimate):
-  - 376 trades, **+0.214 R/trade** after fees (2025: 0.178, 2026: 0.254), total +80.5 R, equity ×2.15;
-  - seeds individually average 0.194 (worst 0.174);
-  - max drawdown 9.5 R (≈ 9.25% of equity), win rate 61.4%, 49% long;
-  - about 22% of trades time out (TP 54%, SL 24%).
-- **Caveats:** variants differ by about the noise of the grid selection; at ≥ 300 trades/year this configuration is much weaker (0.03 R); 2025Q3 was negative.
+- **Validation period 2025 → 2026-10-08** (walk-forward; labelled `test` in the result files; the model blend was selected on it, so it is *not* a clean one-shot estimate):
+  - 380 trades, **+0.207 R/trade** after fees (2025: 0.185, 2026: 0.232), total +78.6 R, equity ×2.11;
+  - seeds individually average 0.189 (worst 0.171);
+  - max drawdown 9.5 R (≈ 9.25% of equity), win rate 61.1%, 50% long;
+  - about 25% of trades time out (TP 52%, SL 23%).
+- **Caveats:** variants differ by about the noise of the grid selection; with ≥ 300 trades/year the result per trade is lower (0.163 R, 682 trades to 2026-11-04); 2025Q3 was negative.
 
 #### Honest reading of the results (known limitations)
 
-1. **Model selection touched the test set.** The trading parameters were locked on dev only, but the *direction blend* was not. In `exp_direction_blend`, the variant ranked first on dev was `z | XGB + LSTM + TabM (1/3)` (dev seed-mean 0.205, worst seed 0.186), which gives **+0.180 R/trade on test (390 trades)**. The production blend `raw | XGB 0.50 + LSTM 0.50` ranked lower on dev (seed-mean 0.196, worst seed 0.177) but first on test (**+0.214**, 376 trades). The production choice (keep the simpler XGB + LSTM pair, drop TabM) was therefore made with knowledge of the test results. Report **+0.180 as the clean out-of-sample estimate** and +0.214 as the figure for the deployed configuration.
-2. **Statistical power is low.** With ~376 trades the standard error of R/trade is about 0.05, so differences below ~0.1 R are within noise. The advantage over momentum and Logistic Regression is not statistically significant (the 95% bootstrap interval contains 0). The claim of this project is the *procedure* (leak-free walk-forward, locked selection, baselines, live = backtest), not a proven profitable model.
-3. **Long/short balance holds on average, not within a regime.** Over the test period 51.6% of the 432 signals are long, but by month the split is almost always one-sided (e.g. 2025-03…05 and 2026-03/04 ≈ 100% long; 2025-01/02/08/11 and 2026-06 ≈ 100% short); in 46 of 82 rolling 44-day windows one side has ≥ 80% of the trades. The thresholds are per-side quantiles of the *previous* 90 days, so they balance the lagged distribution, not the current regime: the direction score behaves like a momentum signal (consistent with the baseline table above), and the share of touch-passed hours with p_up > 0.5 swings between 9% and 92% month to month. The recent live window (Oct–Nov 2026: 40 short / 2 long, −6.0 R) is a one-sided stretch of this kind, not a malfunction.
-4. **Frozen vs. walk-forward.** `artifacts/1h_strategy_v2/test_frozen` (one model trained before 2025 and never retrained) gives 365 trades, +0.198 R/trade, +72.4 R; the walk-forward run (quarterly retraining, the procedure used live) gives 376 trades, +0.214, +80.5 R. Both are valid and measure different things; the walk-forward figure is the headline because it matches the live procedure.
-5. **`cusum_compare` arm A.** In `fast` mode the direction blend is disabled (XGB only), so its test result (393 trades, +0.197) is *not* the production figure; only `full` mode reproduces production (`check_reproduction`).
+1. **Three roles of the data.** *Dev* (2022–2024) selects the trading parameters. *Validation* (2025 → 2026-10-08, labelled `test` in code and result files) selects the direction blend: of 12 blends, `raw | XGB 0.50 + LSTM 0.50` has the highest five-seed mean (0.189) and best worst seed (0.171) there, giving **+0.207 R/trade** (380 trades). The blend ranked first on dev, `z | XGB + LSTM + TabM (1/3)`, is level with it on dev and gives +0.170 (395 trades) on validation; all 12 blends are positive there (+0.149 to +0.207). Validation results may therefore be optimistic. *Test* (2026-10-08 → 2026-12-16, `backtest_recent.py`) gives **+0.078 R/trade** after fees and funding over 66 trades: positive, but too few trades to confirm an edge. It did not select the models, thresholds or entry rules; a few rejected variants were also evaluated on it, and the holding limit was set equal to the label horizon (8 h) on 2026-12-29. Live paper trading is the only evaluation of the complete final configuration on new data.
+2. **Statistical power is low.** With ~380 trades the standard error of R/trade is about 0.05, so differences below ~0.1 R are within noise. The advantage over momentum and Logistic Regression is not statistically significant (the 95% bootstrap interval contains 0). The claim of this project is the *procedure* (leak-free walk-forward, locked selection, baselines, live = backtest), not a proven profitable model.
+3. **Long/short balance holds on average, not within a regime.** Over the validation period 51.6% of the 432 signals are long, but by month the split is almost always one-sided (e.g. 2025-03…05 and 2026-03/04 ≈ 100% long; 2025-01/02/08/11 and 2026-06 ≈ 100% short); in 46 of 82 rolling 44-day windows one side has ≥ 80% of the trades. The thresholds are per-side quantiles of the *previous* 90 days, so they balance the lagged distribution, not the current regime: the direction score behaves like a momentum signal (consistent with the baseline table above), and the share of touch-passed hours with p_up > 0.5 swings between 9% and 92% month to month. The recent live window (Oct–Nov 2026: 40 short / 2 long, −6.7 R) is a one-sided stretch of this kind, not a malfunction.
+4. **Frozen vs. walk-forward.** `artifacts/1h_strategy_v2/test_frozen` (one model trained before 2025 and never retrained) gives 366 trades, +0.199 R/trade, +72.8 R; the walk-forward run (quarterly retraining, the procedure used live) gives 380 trades, +0.207, +78.6 R. Both are valid and measure different things; the walk-forward figure is the headline because it matches the live procedure.
+5. **`cusum_compare` arm A.** In `fast` mode the direction blend is disabled (XGB only), so its validation result (393 trades, +0.197) is *not* the production figure; only `full` mode reproduces production (`check_reproduction`).
 6. **Costs not modelled.** Fees are included (maker 0.02% / taker 0.05%); slippage beyond the 1m-bar fill assumption and funding payments are not. About 70% of the trades are maker fills, so limit-order fill realism is the most important open assumption.
 - **Retrain every quarter.** The live bundle holds the model of the quarter containing the last training bar, plus 90 days of its own predictions (for the rolling thresholds). The worker warns when the bundle is stale.
 
@@ -56,15 +56,15 @@ Signals are tracked as **paper trades** by an executor that reproduces the backt
 
 Same executor and same touch 20% / direction 10% gates; only the direction score is replaced by a simple rule (mode A: the ML touch model is kept).
 
-| Group | Dev R/trade | Test R/trade | Test total R | Test max DD (R) |
+| Group | Dev R/trade | Validation R/trade | Validation total R | Validation max DD (R) |
 |---|---|---|---|---|
-| **ML (strategy)** | 0.210 | 0.214 | 80.5 | 9.5 |
-| Random side (real signal hours, 100 seeds) | −0.057 | −0.072 | −27.3 | 38.4 |
-| Momentum `ret_12` | 0.171 | 0.127 | 46.4 | 29.6 |
-| Mean-reversion `−close_loc` | −0.117 | −0.079 | −25.5 | 28.3 |
-| Positioning `−acct_ls_z7d` | 0.100 | 0.026 | 7.8 | 28.9 |
-| Logistic Regression (walk-forward) | 0.122 | 0.105 | 40.2 | 16.5 |
-| Buy & Hold BTC (test period) | | equity ×0.88, DD 53.9% | | |
+| **ML (strategy)** | 0.200 | 0.207 | 78.6 | 9.5 |
+| Random side (real signal hours, 100 seeds) | −0.059 | −0.066 | −25.3 | 36.2 |
+| Momentum `ret_12` | 0.157 | 0.128 | 47.0 | 30.0 |
+| Mean-reversion `−close_loc` | −0.106 | −0.087 | −28.1 | 31.0 |
+| Positioning `−acct_ls_z7d` | 0.087 | 0.029 | 8.9 | 25.2 |
+| Logistic Regression (walk-forward) | 0.115 | 0.117 | 44.8 | 14.6 |
+| Buy & Hold BTC (validation period) | | equity ×0.88, DD 53.9% | | |
 
 ML clearly beats random, mean-reversion and positioning rules. Against momentum and Logistic Regression the difference favours ML, but the 95% block-bootstrap confidence interval (7-day blocks) still contains 0. Details: `artifacts/1h_strategy_v2/exp_baselines/`.
 
@@ -137,7 +137,7 @@ python model_training/exp_gate_union.py  # union with the direction -> touch gat
 python model_training/backtest_recent.py # backtest on the most recent period
 ```
 
-Common rules: select on dev (2022–2024), lock, look at test once; 5-seed ensemble and report the worst seed; TP:SL stays 1:1. Findings and rejected hypotheses are kept in the project docs; raw evidence is in `artifacts/h1_experiments/` and `artifacts/1h_strategy_v2/exp_*`.
+Common rules: select on dev (2022–2024), lock, then look at validation (called `test` in these experiments) once; 5-seed ensemble and report the worst seed; TP:SL stays 1:1. Findings and rejected hypotheses are kept in the project docs; raw evidence is in `artifacts/h1_experiments/` and `artifacts/1h_strategy_v2/exp_*`.
 
 ## Tests
 

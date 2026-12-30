@@ -53,7 +53,7 @@ def main():
     say(f"2026Q4 window: {len(win)} hours, {pd.Timestamp(t_all[win[0]], tz='UTC')} -> {pd.Timestamp(t_all[win[-1]], tz='UTC')}")
 
     # ------------------------------------------------------------ predictions of the three direction models
-    b = st.load_bundle(str(ex.V2 / "models_final.joblib"))
+    b = st.load_bundle(str(ex.V2 / "models_final.zip"))
     assert len(b["models"]) == len(cfg.seeds)
     p_touch, p_up = [], {k: [] for k in ("xgb", "lstm", "tabm")}
     for i, s in enumerate(cfg.seeds):

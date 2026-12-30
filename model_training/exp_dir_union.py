@@ -3,7 +3,7 @@
 Base : touch top 20% (14 days) AND direction top 10% (90 days, long/short balanced, computed over the candles passing touch).
 Added: direction-only (gate_order = dir_first, NO touch filter): |p_up - 0.5| in the top X% of ALL candles of the previous 90 days
        (long/short balanced), X in {5%, 10%}. Combined signal = base UNION direction-only (de-duplicated by hour).
-Unchanged: TP = SL = b, hold at most 9h, limit pullback, at most 5 positions, >= 1 hour apart, 1% risk / trade.
+Unchanged: TP = SL = b, hold at most 8h, limit pullback, at most 5 positions, >= 1 hour apart, 1% risk / trade.
 Variants: base, U5 (base + dir5), U10 (base + dir10); controls: D5, D10 (direction-only, no touch).
 
 Procedure: select on dev 2022-2024 (ensemble + 5 seeds; 'good' = >= 150 trades/year, mean R/trade over 5 seeds > base, worst seed >= base);
@@ -105,8 +105,8 @@ def main():
 
     T0 = ex.run(D, sets_dev[""]["base"], feat, {}, cfg, dev_end)
     Tt0 = ex.run(D, cut(sets_test[""]["base"]), feat, {}, cfg)
-    say(f"Reproduction check: dev base {len(T0)} trades / {T0.R.sum():.2f}R (expected 571 / 119.69); "
-        f"test base {len(Tt0)} trades / {Tt0.R.sum():.2f}R (expected 376 / 80.45)")
+    say(f"Reproduction check: dev base {len(T0)} trades / {T0.R.sum():.2f}R (expected 575 / 115.23); "
+        f"test base {len(Tt0)} trades / {Tt0.R.sum():.2f}R (expected 380 / 78.61)")
     if a.check_only:
         (OUT / "report_check.txt").write_text("\n".join(lines), encoding="utf-8")
         return
